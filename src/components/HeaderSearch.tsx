@@ -709,9 +709,9 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
           </div>
 
           {/* DESKTOP ONLY (hidden md:flex): Centered 3-Segment Search Pill + Adjacent '+' Button */}
-          <div data-testid="desktop-search-row" className="hidden md:flex flex-row flex-nowrap items-center justify-center gap-2.5 mx-auto" style={{ display: "flex", flexDirection: "row", flexWrap: "nowrap", alignItems: "center", justifyContent: "center", width: "min(100%, 860px)", maxWidth: "860px", marginLeft: "auto", marginRight: "auto", gap: "10px" }}>
+          <div data-testid="desktop-search-row" className="hidden md:grid items-center mx-auto" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 44px", gridTemplateRows: "52px", alignItems: "center", justifyContent: "center", width: "min(100%, 860px)", maxWidth: "860px", minWidth: 0, marginLeft: "auto", marginRight: "auto", columnGap: "10px", rowGap: 0 }}>
             <div
-              className="min-w-0 h-[52px] min-h-[52px] rounded-full bg-white border border-[#DDDDDD] shadow-[0_2px_8px_rgba(0,0,0,0.08)] grid grid-cols-[minmax(0,2fr)_1px_minmax(0,1fr)_1px_minmax(0,2fr)] items-center gap-0 px-1 py-0" style={{ flex: "1 1 auto", width: "100%", maxWidth: "806px", height: "52px" }}
+              className="min-w-0 h-[52px] min-h-[52px] rounded-full bg-white border border-[#DDDDDD] shadow-[0_2px_8px_rgba(0,0,0,0.08)] grid grid-cols-[minmax(0,2fr)_1px_minmax(0,1fr)_1px_minmax(0,2fr)] items-center gap-0 px-1 py-0" style={{ gridColumn: "1", gridRow: "1", minWidth: 0, width: "100%", maxWidth: "none", height: "52px" }}
             >
             {/* Segment 1: Where */}
             <div
@@ -857,7 +857,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
               aria-label="Create new listing"
               title="Create new listing"
               onClick={onOpenHostModal}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#DDDDDD] bg-white text-[#FF385C] shadow-none transition-[transform,border-color,box-shadow] duration-200 ease-out hover:border-[#B0B0B0] hover:shadow-[0_2px_8px_rgba(0,0,0,0.10)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF385C] focus-visible:ring-offset-2" style={{ flex: "0 0 44px", width: "44px", height: "44px", position: "relative" }}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center justify-self-end rounded-full border border-[#DDDDDD] bg-white text-[#FF385C] shadow-none transition-[transform,border-color,box-shadow] duration-200 ease-out hover:border-[#B0B0B0] hover:shadow-[0_2px_8px_rgba(0,0,0,0.10)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF385C] focus-visible:ring-offset-2" style={{ gridColumn: "2", gridRow: "1", justifySelf: "end", width: "44px", minWidth: "44px", height: "44px", position: "relative" }}
             >
               <Plus size={20} strokeWidth={2.6} aria-hidden="true" />
             </button>
