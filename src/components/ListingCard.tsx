@@ -128,13 +128,13 @@ export const ListingCard: React.FC<ListingCardProps> = React.memo(({
   } else if (carouselItem) {
     if (variant === 'recent') {
       responsiveWidthClass =
-        'snap-start shrink-0 w-[calc((100%-36px)/3.25)] min-[540px]:w-[calc((100%-48px)/4.25)] sm:w-[calc((100%-60px)/5.25)] md:w-[calc((100%-80px)/6)] lg:w-[calc((100%-112px)/8)] xl:w-[calc((100%-112px)/8)] 2xl:w-[calc((100%-112px)/8)]';
+        'snap-start shrink-0 w-[calc((100%-36px)/3.25)] min-[540px]:w-[calc((100%-48px)/4.25)] sm:w-[calc((100%-60px)/5.25)] md:w-[calc((100%-80px)/6)] lg:w-[calc((100%-50px)/6)] xl:w-[calc((100%-50px)/6)] 2xl:w-[calc((100%-50px)/6)]';
     } else if (variant === 'wishlist') {
       responsiveWidthClass =
-        'snap-start shrink-0 w-[calc((100%-14px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-64px)/5)] xl:w-[calc((100%-64px)/5)] 2xl:w-[calc((100%-64px)/5)]';
+        'snap-start shrink-0 w-[calc((100%-14px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-50px)/6)] xl:w-[calc((100%-50px)/6)] 2xl:w-[calc((100%-50px)/6)]';
     } else {
       responsiveWidthClass =
-        'snap-start shrink-0 w-[calc((100%-14px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-64px)/5)] xl:w-[calc((100%-80px)/6)] 2xl:w-[calc((100%-100px)/7)]';
+        'snap-start shrink-0 w-[calc((100%-14px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-50px)/6)] xl:w-[calc((100%-50px)/6)] 2xl:w-[calc((100%-50px)/6)]';
     }
   }
 

@@ -350,8 +350,8 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
     <div
       className={`sticky top-0 z-50 bg-white/98 backdrop-blur-md w-full transition-[box-shadow,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         shouldCollapse
-          ? 'border-b border-slate-200/90 shadow-[0_4px_20px_rgba(15,23,42,0.06)]'
-          : 'border-b border-slate-200/60 shadow-none'
+          ? "after:content-[''] after:absolute after:bottom-0 after:left-[34px] after:right-[34px] after:h-px after:bg-slate-200/90 shadow-[0_4px_20px_rgba(15,23,42,0.06)]"
+          : "after:content-[''] after:absolute after:bottom-0 after:left-[34px] after:right-[34px] after:h-px after:bg-slate-200/60 shadow-none"
       }`}
     >
       <div
@@ -709,9 +709,9 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
           </div>
 
           {/* DESKTOP ONLY (hidden md:flex): Centered 3-Segment Search Pill + Adjacent '+' Button */}
-          <div data-testid="desktop-search-row" className="hidden md:flex flex-row flex-nowrap items-center justify-center gap-2.5 mx-auto" style={{ display: "flex", flexDirection: "row", flexWrap: "nowrap", alignItems: "center", justifyContent: "center", width: "min(100%, 834px)", maxWidth: "834px", marginLeft: "auto", marginRight: "auto", gap: "10px" }}>
+          <div data-testid="desktop-search-row" className="hidden md:flex flex-row flex-nowrap items-center justify-center gap-2.5 mx-auto" style={{ display: "flex", flexDirection: "row", flexWrap: "nowrap", alignItems: "center", justifyContent: "center", width: "min(100%, 860px)", maxWidth: "860px", marginLeft: "auto", marginRight: "auto", gap: "10px" }}>
             <div
-              className="min-w-0 h-[52px] min-h-[52px] rounded-full bg-white border border-[#DDDDDD] shadow-[0_2px_8px_rgba(0,0,0,0.08)] grid grid-cols-[minmax(0,2fr)_1px_minmax(0,1fr)_1px_minmax(0,2fr)] items-center gap-0 px-1 py-0" style={{ flex: "1 1 auto", width: "100%", maxWidth: "780px", height: "52px" }}
+              className="min-w-0 h-[52px] min-h-[52px] rounded-full bg-white border border-[#DDDDDD] shadow-[0_2px_8px_rgba(0,0,0,0.08)] grid grid-cols-[minmax(0,2fr)_1px_minmax(0,1fr)_1px_minmax(0,2fr)] items-center gap-0 px-1 py-0" style={{ flex: "1 1 auto", width: "100%", maxWidth: "806px", height: "52px" }}
             >
             {/* Segment 1: Where */}
             <div

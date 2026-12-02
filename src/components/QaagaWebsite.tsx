@@ -1595,7 +1595,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       {/* =================================================================== */}
       {/* MAIN MARKETPLACE CANVAS                                             */}
       {/* =================================================================== */}
-      <main id="qaaga-listings-canvas" className="flex-1 w-full px-5 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 3xl:px-20 pt-5 sm:pt-7 pb-14 space-y-6 sm:space-y-11">
+      <main id="qaaga-listings-canvas" className="flex-1 w-full max-w-[1140px] mx-auto px-5 sm:px-6 lg:px-9 xl:px-9 2xl:px-9 3xl:px-9 pt-5 sm:pt-7 pb-14 space-y-6 sm:space-y-11">
         {/* ----------------------------------------------------------------- */}
         {/* CASE A: ACTIVE SEARCH RESULTS ON "ALL"                            */}
         {/* ----------------------------------------------------------------- */}
@@ -1747,7 +1747,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     <div
                       ref={recentCarouselRef}
                       data-lenis-prevent
-                      className="carousel-scroll flex gap-3 sm:gap-3.5 lg:gap-4 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
+                      className="carousel-scroll flex gap-3 sm:gap-3.5 lg:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
                     >
                       {recentlyViewedListings.map((item, idx) => (
                         <ListingCard
@@ -1827,7 +1827,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     <div
                       ref={wishlistCarouselRef}
                       data-lenis-prevent
-                      className="carousel-scroll flex gap-3.5 sm:gap-4 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
+                      className="carousel-scroll flex gap-3.5 sm:gap-4 lg:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
                     >
                       {wishlistListings.map((item) => (
                         <ListingCard
@@ -1866,7 +1866,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                         >
                           <h2
                             id="heading-popular-kl"
-                            className="text-[13px] sm:text-[22px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
+                            className="text-[13px] sm:text-[20px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
                           >
                             <span className="sm:hidden">popular</span>
                             <span className="hidden sm:inline">Popular homes in Dhaka</span>
@@ -1903,7 +1903,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     <div
                       ref={popularCarouselRef}
                       data-lenis-prevent
-                      className="carousel-scroll flex gap-3.5 sm:gap-4 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
+                      className="carousel-scroll flex gap-3.5 sm:gap-4 lg:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
                     >
                       {popularKLListings.map((item) => (
                         <ListingCard
@@ -1945,7 +1945,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                         >
                           <h2
                             id="heading-experiences-services"
-                            className="text-[13px] sm:text-[22px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
+                            className="text-[13px] sm:text-[20px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
                           >
                             <span className="sm:hidden">offer</span>
                             <span className="hidden sm:inline">Experiences & services in Dhaka</span>
@@ -1982,7 +1982,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     <div
                       ref={curatedCarouselRef}
                       data-lenis-prevent
-                      className="carousel-scroll flex gap-3.5 sm:gap-4 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
+                      className="carousel-scroll flex gap-3.5 sm:gap-4 lg:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
                     >
                       {curatedExperiencesAndServices.map((item) => (
                         <ListingCard
