@@ -1847,7 +1847,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                   )}
                 </section>
 
-                {/* ROW 3: Popular homes in Dhaka */}
+                {/* ROW 3: Popular homes in Kuala Lumpur */}
                 {popularKLListings.length > 0 && (
                   <section aria-labelledby="heading-popular-kl" className="space-y-3.5">
                     <div className="flex items-start justify-between gap-4">
@@ -1859,7 +1859,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                             setExplorerSort('recommended');
                             setExplorerCollection({
                               mode: 'popular-kl',
-                              title: 'Popular homes in Dhaka',
+                              title: 'Popular homes in Kuala Lumpur',
                             });
                           }}
                           className="group inline-flex w-full sm:w-auto items-center justify-between sm:justify-start gap-2 text-left cursor-pointer"
@@ -1869,14 +1869,14 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                             className="text-[13px] sm:text-[20px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
                           >
                             <span className="sm:hidden">popular</span>
-                            <span className="hidden sm:inline">Popular homes in Dhaka</span>
+                            <span className="hidden sm:inline">Popular homes in Kuala Lumpur</span>
                           </h2>
                           <span className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#C72B62] group-hover:text-white text-slate-500 sm:text-slate-800 flex items-center justify-center transition-colors shrink-0">
                             <ArrowRight size={14} strokeWidth={2.3} />
                           </span>
                         </button>
                         <p className="hidden sm:block text-[13px] sm:text-[13.5px] text-slate-500 mt-0.5">
-                          Dhaka city stays and furnished apartments
+                          Malaysian capital with skyline views
                         </p>
                       </div>
 
