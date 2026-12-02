@@ -143,7 +143,9 @@ export const ListingCard: React.FC<ListingCardProps> = React.memo(({
       className={`group relative flex flex-col text-left rounded-[16px] sm:rounded-[20px] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 ${responsiveWidthClass}`}
     >
       {/* Rounded Square Photo Frame */}
-      <div className="relative w-full aspect-[1.05/1] rounded-[16px] sm:rounded-[20px] overflow-hidden bg-slate-100 shadow-[0_2px_8px_rgba(0,0,0,0.04)] group-hover:shadow-[0_8px_20px_rgba(0,0,0,0.1)] transition-shadow duration-300">
+      <div className={`relative w-full ${
+          carouselItem && variant !== 'recent' ? 'aspect-[1.62/1] sm:aspect-[1.05/1]' : 'aspect-[1.05/1]'
+        } rounded-[16px] sm:rounded-[20px] overflow-hidden bg-slate-100 shadow-[0_2px_8px_rgba(0,0,0,0.04)] group-hover:shadow-[0_8px_20px_rgba(0,0,0,0.1)] transition-shadow duration-300`}>
         <button
           type="button"
           aria-label={`View details for ${item.title}`}

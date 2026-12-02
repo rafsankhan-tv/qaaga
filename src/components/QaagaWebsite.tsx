@@ -5,12 +5,12 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   ArrowRight,
-  CalendarCheck2,
+  ClipboardList,
   ChevronLeft,
   ChevronRight,
   Globe,
   Home,
-  MessageSquare,
+  Mail,
   Plus,
   RefreshCw,
   Shield,
@@ -1595,7 +1595,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       {/* =================================================================== */}
       {/* MAIN MARKETPLACE CANVAS                                             */}
       {/* =================================================================== */}
-      <main id="qaaga-listings-canvas" className="flex-1 w-full px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 3xl:px-20 pt-6 sm:pt-7 pb-14 space-y-9 sm:space-y-11">
+      <main id="qaaga-listings-canvas" className="flex-1 w-full px-5 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 3xl:px-20 pt-5 sm:pt-7 pb-14 space-y-6 sm:space-y-11">
         {/* ----------------------------------------------------------------- */}
         {/* CASE A: ACTIVE SEARCH RESULTS ON "ALL"                            */}
         {/* ----------------------------------------------------------------- */}
@@ -1713,14 +1713,15 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                 {recentlyViewedListings.length > 0 && (
                   <section
                     aria-labelledby="heading-recently-viewed"
-                    className="group/recent space-y-3.5"
+                    className="group/recent space-y-2.5 sm:space-y-3.5"
                   >
                     <div className="flex items-center justify-between gap-4">
                       <h2
                         id="heading-recently-viewed"
-                        className="text-[20px] sm:text-[22px] font-bold text-slate-950 tracking-[-0.02em]"
+                        className="text-[13px] sm:text-[22px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em]"
                       >
-                        Recently viewed
+                        <span className="sm:hidden">recently viewed</span>
+                        <span className="hidden sm:inline">Recently viewed</span>
                       </h2>
 
                       <div className="hidden sm:flex items-center gap-2 opacity-0 group-hover/recent:opacity-100 focus-within:opacity-100 transition-opacity">
@@ -1768,14 +1769,26 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                 )}
 
                 {/* ROW 2: Wishlist */}
-                <section aria-labelledby="heading-wishlist" className="space-y-3.5">
+                <section aria-labelledby="heading-wishlist" className="space-y-2.5 sm:space-y-3.5">
                   <div className="flex items-center justify-between gap-4">
                     <h2
                       id="heading-wishlist"
-                      className="text-[20px] sm:text-[22px] font-bold text-slate-950 tracking-[-0.02em]"
+                      className="text-[13px] sm:text-[22px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em]"
                     >
                       Wishlist
                     </h2>
+
+                    <button
+                      type="button"
+                      aria-label="Open all wishlists"
+                      onClick={() => {
+                        setExplorerCollection({ mode: 'wishlist', title: 'Wishlist' });
+                        navigateTo('/wishlist');
+                      }}
+                      className="sm:hidden w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0"
+                    >
+                      <ArrowRight size={14} />
+                    </button>
 
                     {wishlistListings.length > 6 && (
                       <div className="hidden sm:flex items-center gap-2">
@@ -1838,7 +1851,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                 {popularKLListings.length > 0 && (
                   <section aria-labelledby="heading-popular-kl" className="space-y-3.5">
                     <div className="flex items-start justify-between gap-4">
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={() => {
@@ -1849,24 +1862,25 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                               title: 'Popular homes in Dhaka',
                             });
                           }}
-                          className="group inline-flex items-center gap-2 text-left cursor-pointer"
+                          className="group inline-flex w-full sm:w-auto items-center justify-between sm:justify-start gap-2 text-left cursor-pointer"
                         >
                           <h2
                             id="heading-popular-kl"
-                            className="text-[20px] sm:text-[22px] font-bold text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
+                            className="text-[13px] sm:text-[22px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
                           >
-                            Popular homes in Dhaka
+                            <span className="sm:hidden">popular</span>
+                            <span className="hidden sm:inline">Popular homes in Dhaka</span>
                           </h2>
-                          <span className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#C72B62] group-hover:text-white text-slate-800 flex items-center justify-center transition-colors shrink-0">
-                            <ArrowRight size={15} strokeWidth={2.3} />
+                          <span className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#C72B62] group-hover:text-white text-slate-500 sm:text-slate-800 flex items-center justify-center transition-colors shrink-0">
+                            <ArrowRight size={14} strokeWidth={2.3} />
                           </span>
                         </button>
-                        <p className="text-[13px] sm:text-[13.5px] text-slate-500 mt-0.5">
+                        <p className="hidden sm:block text-[13px] sm:text-[13.5px] text-slate-500 mt-0.5">
                           Dhaka city stays and furnished apartments
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                      <div className="hidden sm:flex items-center gap-2 shrink-0 pt-0.5">
                         <button
                           type="button"
                           aria-label="Previous popular homes"
@@ -1913,10 +1927,10 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                 {curatedExperiencesAndServices.length > 0 && (
                   <section
                     aria-labelledby="heading-experiences-services"
-                    className="pt-2 space-y-3.5"
+                    className="pt-1 sm:pt-2 space-y-2.5 sm:space-y-3.5"
                   >
                     <div className="flex items-start justify-between gap-4">
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={() => {
@@ -1927,24 +1941,25 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                               title: 'Experiences & services in Dhaka',
                             });
                           }}
-                          className="group inline-flex items-center gap-2 text-left cursor-pointer"
+                          className="group inline-flex w-full sm:w-auto items-center justify-between sm:justify-start gap-2 text-left cursor-pointer"
                         >
                           <h2
                             id="heading-experiences-services"
-                            className="text-[20px] sm:text-[22px] font-bold text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
+                            className="text-[13px] sm:text-[22px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
                           >
-                            Experiences & services in Dhaka
+                            <span className="sm:hidden">offer</span>
+                            <span className="hidden sm:inline">Experiences & services in Dhaka</span>
                           </h2>
-                          <span className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#C72B62] group-hover:text-white text-slate-800 flex items-center justify-center transition-colors shrink-0">
-                            <ArrowRight size={15} strokeWidth={2.3} />
+                          <span className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#C72B62] group-hover:text-white text-slate-500 sm:text-slate-800 flex items-center justify-center transition-colors shrink-0">
+                            <ArrowRight size={14} strokeWidth={2.3} />
                           </span>
                         </button>
-                        <p className="text-[13px] sm:text-[13.5px] text-slate-500 mt-0.5">
+                        <p className="hidden sm:block text-[13px] sm:text-[13.5px] text-slate-500 mt-0.5">
                           Local food walks, private chefs, airport transfers and wellness services
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                      <div className="hidden sm:flex items-center gap-2 shrink-0 pt-0.5">
                         <button
                           type="button"
                           aria-label="Previous experiences and services"
@@ -1986,6 +2001,17 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     </div>
                   </section>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExplorerOnlyFavorites(false);
+                    setExplorerSort('recommended');
+                    setExplorerCollection({ mode: 'popular-kl', title: 'Explore more on QAAGA' });
+                  }}
+                  className="md:hidden w-full rounded-full bg-gradient-to-r from-[#FF385C] to-[#D90065] py-3.5 text-[14px] font-bold text-white shadow-[0_3px_12px_rgba(255,56,92,0.20)] active:scale-[0.99] transition-transform"
+                >
+                  see more
+                </button>
               </>
             )}
           </>
@@ -2279,85 +2305,66 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       {/* =================================================================== */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 grid grid-cols-5 items-center"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 grid h-[76px] grid-cols-5 items-center border-t border-slate-100 bg-white/95 px-5 pt-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.04)] backdrop-blur-xl"
       >
         <button
           type="button"
           aria-label="Home"
           onClick={handleResetHome}
-          className={`flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-semibold cursor-pointer ${
+          className="flex h-12 items-center justify-center"
+        >
+          <span className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
             activeCategory === 'all' && !isTripsOpen && !isMessagesOpen && !isProfileOpen && !isAuthModalOpen
-              ? 'text-[#C72B62]'
-              : 'text-slate-600'
-          }`}
-        >
-          <Home size={20} />
-          <span>Home</span>
-        </button>
-
-        <button
-          type="button"
-          aria-label="Booking"
-          onClick={() => {
-            setIsTripsOpen(true);
-            navigateTo('/my-bookings');
-          }}
-          className={`flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-semibold cursor-pointer relative ${
-            isTripsOpen ? 'text-[#C72B62]' : 'text-slate-600'
-          }`}
-        >
-          <div className="relative">
-            <CalendarCheck2 size={20} />
-            {bookings.length > 0 && (
-              <span className="absolute -top-1 -right-2 bg-[#C72B62] text-white text-[9px] font-bold rounded-full w-3.5 h-3.5 flex items-center justify-center">
-                {bookings.length}
-              </span>
-            )}
-          </div>
-          <span>Booking</span>
-        </button>
-
-        <button
-          type="button"
-          aria-label="Host a listing"
-          onClick={() => {
-            setIsHostModalOpen(true);
-            navigateTo('/host');
-          }}
-          className="flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform"
-        >
-          <span
-            style={{
-              background: 'linear-gradient(90deg, #E91D58, #D90065)',
-              borderRadius: '100px',
-              color: '#FFFFFF',
-            }}
-            className="w-10 h-10 flex items-center justify-center shadow-[0_2px_10px_rgba(233,29,88,0.35)] text-white hover:brightness-95"
-          >
-            <Plus size={21} strokeWidth={2.6} className="text-white" />
+              ? 'bg-[#FF385C] text-white shadow-[0_2px_8px_rgba(255,56,92,0.22)]'
+              : 'text-[#B8B8B8]'
+          }`}>
+            <Home size={25} strokeWidth={2.6} />
           </span>
         </button>
-
         <button
           type="button"
-          aria-label="Inbox"
+          aria-label="Messages"
           onClick={() => {
             setIsMessagesOpen(true);
             navigateTo('/messages');
           }}
-          className={`flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-semibold cursor-pointer relative ${
-            isMessagesOpen ? 'text-[#C72B62]' : 'text-slate-600'
+          className={`flex h-12 items-center justify-center ${
+            isMessagesOpen ? 'text-[#C72B62]' : 'text-[#D0D0D0]'
           }`}
         >
-          <div className="relative">
-            <MessageSquare size={20} />
-            {threads.some((t) => t.unread) && (
-              <span className="absolute -top-1 -right-1.5 bg-[#C72B62] w-2 h-2 rounded-full ring-2 ring-white" />
-            )}
-          </div>
-          <span>Inbox</span>
+          <Mail size={27} strokeWidth={1.8} />
         </button>
-
+        <button
+          type="button"
+          aria-label="Create a listing"
+          onClick={() => {
+            setIsHostModalOpen(true);
+            navigateTo('/host');
+          }}
+          className="flex h-12 items-center justify-center active:scale-95 transition-transform"
+        >
+          <span className="flex h-[50px] w-[50px] items-center justify-center rounded-full border-2 border-[#D5D5D5] bg-white text-[#FF385C] shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
+            <Plus size={29} strokeWidth={2.1} />
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-label="Trips"
+          onClick={() => {
+            setIsTripsOpen(true);
+            navigateTo('/my-bookings');
+          }}
+          className={`relative flex h-12 items-center justify-center ${
+            isTripsOpen ? 'text-[#C72B62]' : 'text-[#B8B8B8]'
+          }`}
+        >
+          <ClipboardList size={28} strokeWidth={2.4} />
+          {bookings.length > 0 && (
+            <span className="absolute right-[calc(50%-17px)] top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C72B62] px-1 text-[9px] font-bold text-white">
+              {bookings.length}
+            </span>
+          )}
+        </button>
         <button
           type="button"
           aria-label="Profile"
@@ -2371,12 +2378,21 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
               navigateTo('/login');
             }
           }}
-          className={`flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-semibold cursor-pointer ${
-            isAuthModalOpen || isProfileOpen ? 'text-[#C72B62]' : 'text-slate-600'
-          }`}
+          className="flex h-12 items-center justify-center"
         >
-          <User size={20} />
-          <span>{profile.email?.trim() ? (profile.fullName.split(' ')[0] || 'Profile') : 'Profile'}</span>
+          {profile.email?.trim() && profile.avatarUrl ? (
+            <img
+              src={profile.avatarUrl}
+              alt={profile.fullName || 'Profile'}
+              className="h-12 w-12 rounded-full border border-[#D5D5D5] object-cover"
+            />
+          ) : (
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#B8B8B8] text-white">
+              {profile.email?.trim()
+                ? <span className="text-base font-semibold">{profile.fullName?.charAt(0)?.toUpperCase() || 'U'}</span>
+                : <User size={27} fill="white" strokeWidth={1.5} />}
+            </span>
+          )}
         </button>
       </nav>
 

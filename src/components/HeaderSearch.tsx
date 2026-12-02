@@ -355,7 +355,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
       }`}
     >
       <div
-        className={`w-full px-3 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 ${
+        className={`w-full px-5 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 ${
           shouldCollapse
             ? 'py-2 sm:py-2.5 space-y-0'
             : 'pt-3 sm:pt-4 pb-3 sm:pb-4 space-y-2.5 sm:space-y-4'
@@ -491,14 +491,14 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                 aria-label="Create new listing"
                 title="Create new listing"
                 onClick={onOpenHostModal}
-                className="inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full border border-[#DDDDDD] bg-white text-[#FF385C] shadow-none transition-[transform,border-color,box-shadow] duration-200 ease-out hover:border-[#B0B0B0] hover:shadow-[0_2px_8px_rgba(0,0,0,0.10)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF385C] focus-visible:ring-offset-2"
+                className="hidden md:inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full border border-[#DDDDDD] bg-white text-[#FF385C] shadow-none transition-[transform,border-color,box-shadow] duration-200 ease-out hover:border-[#B0B0B0] hover:shadow-[0_2px_8px_rgba(0,0,0,0.10)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF385C] focus-visible:ring-offset-2"
               >
                 <Plus size={18} strokeWidth={2.6} aria-hidden="true" />
               </button>
             </div>
           </div>
           {/* Right: Switch to hosting + separate Profile + Hamburger menu */}
-          <div ref={rightUtilsRef} className="relative flex items-center justify-end shrink-0 gap-2 sm:gap-3">
+          <div ref={rightUtilsRef} className="relative hidden md:flex items-center justify-end shrink-0 gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => {
@@ -618,61 +618,11 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
             ref={searchRef}
             className="relative flex flex-col items-center justify-center gap-2 sm:gap-3.5 w-full mt-2 sm:mt-4 mb-0 overflow-visible"
           >
-          {/* MOBILE ONLY (md:hidden): Dedicated Full-Width Search Card + Adjacent '+' Button */}
+          {/* MOBILE ONLY: Reference order — category tabs above the three-part search pill */}
           <div className="md:hidden w-full space-y-2.5">
-            {/* Mobile Search Bar + Adjacent '+' Button */}
-            <div className="flex items-center gap-2 w-full">
-              {/* Full-Width Mobile Airbnb Search Bar */}
-              <button
-                type="button"
-                onClick={() => handleOpenSearchModal('where')}
-                className="flex-1 min-w-0 flex items-center justify-between bg-white border border-slate-300/90 rounded-full px-3.5 py-2 shadow-[0_2px_10px_rgba(15,23,42,0.08)] hover:shadow-[0_4px_16px_rgba(15,23,42,0.12)] transition-[box-shadow,transform] cursor-pointer text-left active:scale-[0.99]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <span className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center shrink-0">
-                    <Search size={15} className="text-[#FF385C]" strokeWidth={2.6} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-bold text-slate-900 truncate leading-tight">
-                      {whereQuery.trim() ? whereQuery : 'Where to?'}
-                    </p>
-                    <p className="text-[11px] text-slate-500 truncate leading-tight mt-0.5">
-                      {[
-                        whereQuery ? 'Any week' : 'Anywhere',
-                        selectedDates.display || 'Any week',
-                        guestSummaryText || 'Add guests',
-                      ].join(' · ')}
-                    </p>
-                  </div>
-                </div>
-                <span
-                  className="search-button w-8 h-8 flex items-center justify-center shrink-0 ml-1.5"
-                  style={{ borderRadius: '32px' }}
-                >
-                  <SlidersHorizontal size={14} className="text-white" />
-                </span>
-              </button>
-
-              {/* Mobile '+' Button right beside search bar */}
-              <button
-                type="button"
-                aria-label="Create new listing"
-                onClick={onOpenHostModal}
-                style={{
-                  background: '#FF385C',
-                  color: '#FFFFFF',
-                  borderRadius: '100px',
-                }}
-                className="w-10 h-10 flex border-0 border-none text-white items-center justify-center active:scale-95 transition-transform shrink-0 cursor-pointer shadow-[0_2px_8px_rgba(255,56,92,0.30)] hover:brightness-90"
-              >
-                <Plus size={18} strokeWidth={2.6} className="text-white" />
-              </button>
-            </div>
-
-            {/* Mobile Category Tabs Strip */}
             <nav
               aria-label="Mobile listing categories"
-              className="flex items-center justify-center gap-5 min-[380px]:gap-7 overflow-x-auto scrollbar-none px-1 pt-0.5"
+              className="flex items-center justify-center gap-3 min-[380px]:gap-5 overflow-x-auto scrollbar-none px-0.5 pt-0.5"
             >
               {CATEGORY_TABS.map((tab) => {
                 const isActive = activeCategory === tab.id;
@@ -681,34 +631,81 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                     key={tab.id}
                     type="button"
                     onClick={() => onSelectCategory(tab.id)}
-                    className={`relative flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer pb-2 pt-1 ${
-                      isActive
-                        ? 'text-slate-950 font-bold'
-                        : 'text-slate-500 hover:text-slate-800 font-semibold'
+                    className={`relative flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors duration-300 cursor-pointer pb-2 pt-1 ${
+                      isActive ? 'text-slate-950 font-bold' : 'text-slate-500 font-semibold'
                     }`}
                   >
                     <img
                       src={tab.iconSrc}
                       alt=""
-                      width={24}
-                      height={24}
+                      width={28}
+                      height={28}
                       decoding="async"
                       aria-hidden="true"
                       referrerPolicy="no-referrer"
-                      className={`w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 object-contain transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                        isActive ? 'scale-110' : 'opacity-85'
+                      className={`w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 object-contain transition-transform duration-300 ${
+                        isActive ? 'scale-110' : 'opacity-90'
                       }`}
                     />
-                    <span className="text-[12.5px] min-[380px]:text-[13px] tracking-[-0.01em]">
+                    <span className="text-[11.5px] min-[380px]:text-[12px] font-semibold tracking-[-0.01em]">
                       {tab.label}
                     </span>
                     {isActive && (
-                      <motion.span layoutId="qaaga-category-underline-mobile" transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }} className="absolute bottom-0 left-0 right-0 h-[2px] bg-slate-900 rounded-full" />
+                      <motion.span
+                        layoutId="qaaga-category-underline-mobile"
+                        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                        className="absolute bottom-0 left-0 right-0 h-[2px] bg-slate-900 rounded-full"
+                      />
                     )}
                   </button>
                 );
               })}
             </nav>
+
+            <div className="flex w-full min-w-0 items-center gap-0.5 rounded-full border border-[#DDDDDD] bg-white h-[46px] px-1 shadow-[0_2px_8px_rgba(0,0,0,0.06)]">
+              <button
+                type="button"
+                onClick={() => handleOpenSearchModal('where')}
+                aria-label="Choose destination"
+                className="flex-[1.15] min-w-0 text-left rounded-full px-2 py-1.5 cursor-pointer hover:bg-slate-50 transition-colors"
+              >
+                <span className="block text-[12px] min-[390px]:text-[13px] font-bold text-slate-950 leading-tight">Where</span>
+                <span className="block text-[9.5px] min-[390px]:text-[10px] text-[#717171] leading-tight truncate">Search destination</span>
+              </button>
+
+              <span className="w-px h-6 bg-[#DDDDDD] shrink-0" aria-hidden="true" />
+
+              <button
+                type="button"
+                onClick={() => handleOpenSearchModal('when')}
+                aria-label="Choose dates"
+                className="flex-1 min-w-0 text-left rounded-full px-2 py-1.5 cursor-pointer hover:bg-slate-50 transition-colors"
+              >
+                <span className="block text-[12px] min-[390px]:text-[13px] font-bold text-slate-950 leading-tight">When</span>
+                <span className="block text-[9.5px] min-[390px]:text-[10px] text-[#717171] leading-tight truncate">{selectedDates.display || 'Add dates'}</span>
+              </button>
+
+              <span className="w-px h-6 bg-[#DDDDDD] shrink-0" aria-hidden="true" />
+
+              <button
+                type="button"
+                onClick={() => handleOpenSearchModal('who')}
+                aria-label="Choose guests"
+                className="flex-1 min-w-0 text-left rounded-full px-2 py-1.5 cursor-pointer hover:bg-slate-50 transition-colors"
+              >
+                <span className="block text-[12px] min-[390px]:text-[13px] font-bold text-slate-950 leading-tight">Who</span>
+                <span className="block text-[9.5px] min-[390px]:text-[10px] text-[#717171] leading-tight truncate">{guestSummaryText || 'Add guests'}</span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Search"
+                onClick={handleExecuteSearch}
+                className="search-button inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-full text-white active:scale-95 transition-transform"
+              >
+                <Search size={16} strokeWidth={2.5} aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           {/* DESKTOP ONLY (hidden md:flex): Centered 3-Segment Search Pill + Adjacent '+' Button */}
