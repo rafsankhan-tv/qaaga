@@ -819,7 +819,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
             />
 
             {/* White active capsule containing Who + Search, as in the reference */}
-            <div className="flex w-full min-w-0 items-center rounded-full bg-transparent p-0 shadow-none">
+            <div className="flex w-full min-w-0 items-center rounded-full bg-white p-0 shadow-none" style={{ gridColumn: "5", display: "flex", alignItems: "center", minWidth: 0, width: "100%", overflow: "visible" }}>
               {/* Segment 3: Who */}
               <button
                 type="button"
@@ -844,7 +844,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                 type="button"
                 aria-label="Search"
                 onClick={handleExecuteSearch}
-                className="search-button inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-0 p-0 text-white cursor-pointer select-none transition-all duration-200 ease-out hover:brightness-95 hover:scale-[1.03] active:scale-[0.97]"
+                className="search-button inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-0 p-0 text-white cursor-pointer select-none opacity-100 visible transition-all duration-200 ease-out hover:brightness-95 hover:scale-[1.03] active:scale-[0.97]" style={{ display: "inline-flex", flex: "0 0 48px", width: "48px", minWidth: "48px", maxWidth: "48px", height: "48px", backgroundColor: "#FF385C", color: "#FFFFFF", borderRadius: "9999px", opacity: 1, visibility: "visible", position: "relative", zIndex: 2 }}
               >
                 <Search size={20} className="shrink-0 text-white" strokeWidth={2.5} aria-hidden="true" />
               </button>
