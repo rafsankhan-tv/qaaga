@@ -87,7 +87,7 @@ export default function HostDashboard({
     phone: '',
     bio: '',
     avatarUrl: '',
-    role: 'customer',
+    role: 'guest',
     verified: false,
   });
 
