@@ -40,6 +40,7 @@ export interface UserProfileModalProps {
   branding: SiteBranding;
   profile: GuestProfile;
   onSave: (updated: GuestProfile) => void;
+  onActivateHost?: (updated: GuestProfile) => Promise<GuestProfile>;
   onLogout?: () => void;
   onClose: () => void;
   customListings?: QaagaListing[];
@@ -119,7 +120,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       email: formEmail.trim(),
       city: formCity.trim() || 'Kuala Lumpur',
       phone: formPhone.trim() || undefined,
-      role: profile.role === 'admin' ? 'admin' : formRole,
+      role: profile.role,
       bio: formBio.trim() || undefined,
       avatarUrl: formAvatar || undefined,
       verified: Boolean(profile.verified),
@@ -134,21 +135,21 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     if (!formName.trim() || !formEmail.trim()) return;
     setIsActivatingHost(true);
     try {
-      setFormRole('host');
-      await Promise.resolve(
-        onSave({
-          fullName: formName.trim(),
-          email: formEmail.trim(),
-          city: formCity.trim() || 'Kuala Lumpur',
-          phone: formPhone.trim() || undefined,
-          role: profile.role === 'admin' ? 'admin' : 'host',
-          bio: formBio.trim() || undefined,
-          avatarUrl: formAvatar || undefined,
-          verified: Boolean(profile.verified),
-          joinedDate: profile.joinedDate,
-          status: profile.status || 'active',
-        })
-      );
+      if (!onActivateHost) {
+        throw new Error('Host activation is currently unavailable. Open the Host Dashboard to continue.');
+      }
+      const updated = await onActivateHost({
+        ...profile,
+        fullName: formName.trim(),
+        email: formEmail.trim(),
+        city: formCity.trim() || 'Kuala Lumpur',
+        phone: formPhone.trim() || undefined,
+        bio: formBio.trim() || undefined,
+        avatarUrl: formAvatar || undefined,
+      });
+      setFormRole(updated.role === 'host' ? 'host' : 'guest');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to activate Host profile.');
     } finally {
       setIsActivatingHost(false);
     }
@@ -559,29 +560,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   </div>
                 </div>
 
-                {/* Role Toggle */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Platform Role
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(['guest', 'host'] as const).map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => setFormRole(r)}
-                        className={`py-2 px-3 rounded-xl border text-xs font-semibold capitalize transition-all cursor-pointer ${
-                          formRole === r
-                            ? 'border-[#C72B62] bg-[#C72B62]/10 text-[#C72B62]'
-                            : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {r}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
                 {/* Currency */}
                 {onChangeCurrency && (
                   <div>
@@ -657,7 +635,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     className="px-4 py-2.5 rounded-xl border border-slate-300 hover:border-slate-900 text-slate-800 font-bold text-xs transition-colors inline-flex items-center gap-1.5"
                   >
                     <Home size={14} />
-                    <span>Open Host Studio</span>
+                    <span>{profile.role === 'host' || profile.role === 'admin' ? 'Open Host Studio' : 'Create Host Profile'}</span>
                   </Link>
                   {onOpenHostModal && (
                     <button
@@ -774,7 +752,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       Earn extra income and welcome travelers by sharing your home or hosting an
                       experience on qaaga.com.
                     </p>
-                    {onOpenHostModal && (
+                    {(profile.role === 'host' || profile.role === 'admin') && onOpenHostModal && (
                       <button
                         type="button"
                         onClick={() => {
