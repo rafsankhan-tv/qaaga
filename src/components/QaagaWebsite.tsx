@@ -60,6 +60,7 @@ import {
   insertListingToDatabase,
   insertReviewToDatabase,
   saveUserProfileToDatabase,
+  activateHostProfileToDatabase,
   sendMessageToDatabase,
   signOutFromSupabase,
   subscribeToSupabaseTable,
@@ -234,14 +235,12 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     brandingRef.current = branding;
   }, [branding]);
 
-  const [isHostModalOpen, setIsHostModalOpen] = useState<boolean>(initialRoute === '/host');
-  const [isMessagesOpen, setIsMessagesOpen] = useState<boolean>(initialRoute === '/messages');
-  const [isTripsOpen, setIsTripsOpen] = useState<boolean>(
-    initialRoute === '/my-bookings' || Boolean(initialBookingId)
-  );
-  const [isProfileOpen, setIsProfileOpen] = useState<boolean>(initialRoute === '/profile');
+  const [isHostModalOpen, setIsHostModalOpen] = useState<boolean>(false);
+  const [isMessagesOpen, setIsMessagesOpen] = useState<boolean>(false);
+  const [isTripsOpen, setIsTripsOpen] = useState<boolean>(false);
+  const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
   const [isHelpOpen, setIsHelpOpen] = useState<boolean>(initialRoute === '/contact');
-  const [isAdminOpen, setIsAdminOpen] = useState<boolean>(initialRoute === '/admin');
+  const [isAdminOpen, setIsAdminOpen] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(
     initialRoute === '/login' || initialRoute === '/register'
   );
@@ -369,24 +368,53 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         setBookings([]);
         setThreads([]);
         setNotifications([]);
+
+        if (['/host', '/profile', '/my-bookings', '/messages'].includes(initialRoute || '')) {
+          setIsAuthModalOpen(true);
+          navigateTo('/login');
+        }
         return;
       }
 
       const email = session.user.email.trim().toLowerCase();
       const dbProfile = await getUserProfileFromDatabase(email);
       if (!active) return;
-      if (dbProfile) {
-        setProfile(dbProfile);
-      } else {
-        setProfile({
-          fullName:
-            (session.user.user_metadata?.full_name as string) ||
-            email.split('@')[0],
-          email,
-          city: 'Kuala Lumpur',
-          verified: Boolean(session.user.email_confirmed_at),
-          role: 'customer',
-        });
+      const resolvedProfile: GuestProfile = dbProfile || {
+        fullName:
+          (session.user.user_metadata?.full_name as string) ||
+          email.split('@')[0],
+        email,
+        city: 'Kuala Lumpur',
+        verified: Boolean(session.user.email_confirmed_at),
+        role: 'guest',
+      };
+      setProfile(resolvedProfile);
+
+      if (initialRoute === '/host') {
+        if (resolvedProfile.role === 'host' || resolvedProfile.role === 'admin') {
+          setIsHostModalOpen(true);
+        } else {
+          window.location.replace('/host/dashboard');
+          return;
+        }
+      } else if (initialRoute === '/profile') {
+        setIsProfileOpen(true);
+      } else if (initialRoute === '/my-bookings') {
+        setIsTripsOpen(true);
+      } else if (initialRoute === '/messages') {
+        setIsMessagesOpen(true);
+      }
+
+      // Google OAuth returns to the marketplace with a Supabase authorization code.
+      if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('code')) {
+        window.history.replaceState({}, '', window.location.pathname);
+        window.location.assign(
+          resolvedProfile.role === 'admin'
+            ? '/admin'
+            : resolvedProfile.role === 'host'
+            ? '/host/dashboard'
+            : '/user/dashboard'
+        );
       }
     };
 
@@ -413,7 +441,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       active = false;
       authListener?.subscription?.unsubscribe();
     };
-  }, []);
+  }, [initialRoute, navigateTo]);
 
   const loadListingsFromSupabase = useCallback(async () => {
     setIsLoadingListings(true);
@@ -1263,16 +1291,31 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     );
   };
 
+  const handleOpenHostEntry = () => {
+    if (!profile.email) {
+      setIsAuthModalOpen(true);
+      navigateTo('/login');
+      return;
+    }
+
+    if (profile.role !== 'host' && profile.role !== 'admin') {
+      window.location.assign('/host/dashboard');
+      return;
+    }
+
+    setIsHostModalOpen(true);
+    navigateTo('/host');
+  };
+
   const handleCreateHostProfileFromModal = async (
     hostData: Partial<GuestProfile>
   ): Promise<GuestProfile> => {
-    const saved = await saveUserProfileToDatabase({
+    const saved = await activateHostProfileToDatabase({
       ...profile,
       ...hostData,
       email: profile.email,
       fullName: hostData.fullName || profile.fullName,
       city: hostData.city || profile.city || 'Kuala Lumpur',
-      role: profile.role === 'admin' ? 'admin' : 'host',
     });
     setProfile(saved);
     showToast({ message: 'Host profile created! You can now publish listings.' });
@@ -1281,10 +1324,16 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
 
   const handlePublishHostListing = async (data: HostListingDraft) => {
     if (!profile.email) {
-      showToast({ message: 'Please sign in as a host to publish a listing.' });
+      showToast({ message: 'Please sign in before publishing a listing.' });
       setIsHostModalOpen(false);
       setIsAuthModalOpen(true);
       navigateTo('/login');
+      return;
+    }
+
+    if (profile.role !== 'host' && profile.role !== 'admin') {
+      setIsHostModalOpen(false);
+      window.location.assign('/host/dashboard');
       return;
     }
 
@@ -1488,10 +1537,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           setCurrency(c);
           showToast({ message: `Switched currency to ${CURRENCY_CONFIG[c].label}` });
         }}
-        onOpenHostModal={() => {
-          setIsHostModalOpen(true);
-          navigateTo('/host');
-        }}
+        onOpenHostModal={handleOpenHostEntry}
         onOpenTrips={() => {
           setIsTripsOpen(true);
           navigateTo('/my-bookings');
@@ -1628,10 +1674,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setIsHostModalOpen(true);
-                      navigateTo('/host');
-                    }}
+                    onClick={handleOpenHostEntry}
                     className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-semibold cursor-pointer"
                   >
                     <Plus size={14} />
@@ -2303,10 +2346,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         <button
           type="button"
           aria-label="Host a listing"
-          onClick={() => {
-            setIsHostModalOpen(true);
-            navigateTo('/host');
-          }}
+          onClick={handleOpenHostEntry}
           className="flex items-center justify-center min-w-[44px] min-h-[44px] cursor-pointer active:scale-95 transition-transform"
         >
           <span className="w-11 h-11 rounded-full bg-white border border-slate-300 ring-2 ring-slate-200/80 shadow-[0_2px_10px_rgba(15,23,42,0.08)] flex items-center justify-center">
@@ -2347,7 +2387,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           type="button"
           aria-label="Profile"
           onClick={() => {
-            if (profile.verified) {
+            if (profile.email) {
               setIsProfileOpen(true);
               navigateTo('/profile');
             } else {
@@ -2538,8 +2578,13 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           }}
           onOpenHostModal={() => {
             setIsProfileOpen(false);
-            setIsHostModalOpen(true);
-            navigateTo('/host');
+            handleOpenHostEntry();
+          }}
+          onActivateHost={async (updated) => {
+            const saved = await activateHostProfileToDatabase(updated);
+            setProfile(saved);
+            showToast({ message: 'Host profile activated. You can now publish listings.' });
+            return saved;
           }}
           onSave={async (updated) => {
             try {
@@ -2634,6 +2679,16 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           onOpenAdminModal={() => {
             setIsAdminOpen(true);
             navigateTo('/admin');
+          }}
+          onAuthSuccess={(updated) => {
+            setProfile(updated);
+            window.location.assign(
+              updated.role === 'admin'
+                ? '/admin'
+                : updated.role === 'host'
+                ? '/host/dashboard'
+                : '/user/dashboard'
+            );
           }}
           onShowToast={showToast}
         />
