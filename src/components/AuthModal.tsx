@@ -52,7 +52,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [fullNameInput, setFullNameInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [cityInput, setCityInput] = useState('Kuala Lumpur');
-  const [roleInput, setRoleInput] = useState<'guest'>('guest');
+  const [roleInput, setRoleInput] = useState<'customer' | 'guest' | 'host'>('guest');
   const [bioInput, setBioInput] = useState('');
   const [avatarIndex, setAvatarIndex] = useState(0);
 
