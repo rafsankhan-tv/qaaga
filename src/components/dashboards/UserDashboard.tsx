@@ -478,6 +478,23 @@ export default function UserDashboard({
               <Search size={14} />
               <span>Find Apartments</span>
             </Link>
+            {profile.role === 'guest' || profile.role === 'customer' ? (
+              <Link
+                href="/host/dashboard"
+                prefetch={true}
+                className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-[#C72B62] hover:bg-[#ad2253] text-xs font-semibold text-white transition-colors"
+              >
+                Become a Host
+              </Link>
+            ) : profile.role === 'host' ? (
+              <Link
+                href="/host/dashboard"
+                prefetch={true}
+                className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800 transition-colors"
+              >
+                Host Dashboard
+              </Link>
+            ) : null}
             <div className="flex items-center gap-2 pl-1">
               {profile.avatarUrl ? (
                 <img
