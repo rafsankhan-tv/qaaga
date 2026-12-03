@@ -57,6 +57,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onClose,
   customListings = [],
   onOpenHostModal,
+  onActivateHost,
   currency = 'USD',
   onChangeCurrency,
 }) => {
