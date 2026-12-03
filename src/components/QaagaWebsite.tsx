@@ -775,7 +775,14 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           navigateTo('/login');
         }
       } else if (path === '/host') {
-        handleOpenHostEntry();
+        if (!profile.email) {
+          setIsAuthModalOpen(true);
+          navigateTo('/login');
+        } else if (profile.role === 'host' || profile.role === 'admin') {
+          setIsHostModalOpen(true);
+        } else {
+          window.location.assign('/host/dashboard');
+        }
       }
     };
 
@@ -2194,8 +2201,9 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
               </ul>
             </div>
 
-            <div className="space-y-2">
-              <p className="font-bold text-slate-900">Your Account</p>
+            {profile.email && (
+              <div className="space-y-2">
+                <p className="font-bold text-slate-900">Your Account</p>
               <ul className="space-y-1.5">
                 <li>
                   <Link
@@ -2236,20 +2244,23 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                   </button>
                 </li>
               </ul>
-            </div>
+              </div>
+            )}
 
             <div className="space-y-2">
               <p className="font-bold text-slate-900">Hosting & Support</p>
               <ul className="space-y-1.5">
-                <li>
-                  <Link
-                    href="/host/dashboard"
-                    prefetch={true}
-                    className="hover:text-[#C72B62] hover:underline"
-                  >
-                    Host Dashboard & Studio
-                  </Link>
-                </li>
+                {(profile.role === 'host' || profile.role === 'admin') && (
+                  <li>
+                    <Link
+                      href="/host/dashboard"
+                      prefetch={true}
+                      className="hover:text-[#C72B62] hover:underline"
+                    >
+                      Host Dashboard & Studio
+                    </Link>
+                  </li>
+                )}
                 <li>
                   <Link
                     href="/properties"
