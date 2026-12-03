@@ -180,7 +180,7 @@ export async function requireAuthenticatedUser(
 
     const { data: profile } = await lookupClient
       .from('profiles')
-      .select('auth_user_id, email, full_name, role, status, verified')
+      .select('id, email, full_name, role, status, verified')
       .eq('email', email)
       .maybeSingle();
 
@@ -195,18 +195,21 @@ export async function requireAuthenticatedUser(
       };
     }
 
-    const dbRole = (profile?.role || 'customer') as 'customer' | 'guest' | 'host' | 'admin';
+    const dbRole = (profile?.role || 'guest') as 'customer' | 'guest' | 'host' | 'admin';
     const hasConfirmedEmail = Boolean(data.user.email_confirmed_at);
+    const hasAdminAppMetadata = data.user.app_metadata?.role === 'admin';
     const isLinkedActiveAdmin =
       hasConfirmedEmail &&
+      hasAdminAppMetadata &&
       dbRole === 'admin' &&
       profile?.status === 'active' &&
-      profile?.auth_user_id === data.user.id;
+      profile?.id === data.user.id &&
+      String(profile?.email || '').trim().toLowerCase() === email;
 
     const effectiveRole: 'customer' | 'guest' | 'host' | 'admin' = isLinkedActiveAdmin
       ? 'admin'
       : dbRole === 'admin'
-      ? 'customer'
+      ? 'guest'
       : dbRole;
 
     return {
