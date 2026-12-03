@@ -637,17 +637,17 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                 {/* User Profile Circle */}
                 <button
                   type="button"
-                  aria-label={profile.verified ? `${profile.fullName}'s profile` : 'Sign in or profile'}
+                  aria-label={Boolean(profile.email) ? `${profile.fullName}'s profile` : 'Sign in or profile'}
                   onClick={() => {
                     onCloseMenus();
-                    if (profile.verified) {
+                    if (Boolean(profile.email)) {
                       onOpenProfileModal();
                     } else {
                       onOpenAuthModal();
                     }
                   }}
                   className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 relative transition-all cursor-pointer active:scale-95 ${
-                    profile.verified
+                    Boolean(profile.email)
                       ? 'bg-[#FF2E5B] text-white'
                       : 'bg-[#B4B4B4] hover:bg-[#9E9E9E] text-white'
                   }`}
@@ -658,7 +658,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                       alt={profile.fullName}
                       className="w-full h-full rounded-full object-cover"
                     />
-                  ) : profile.verified ? (
+                  ) : Boolean(profile.email) ? (
                     <span className="text-xs font-bold text-white uppercase select-none">
                       {profile.fullName.charAt(0) || 'U'}
                     </span>
@@ -670,7 +670,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                 {/* Hamburger Menu Circle */}
                 <button
                   type="button"
-                  aria-label={profile.verified ? `${profile.fullName}'s account menu` : 'Main account menu'}
+                  aria-label={Boolean(profile.email) ? `${profile.fullName}'s account menu` : 'Main account menu'}
                   onClick={onToggleAccount}
                   className="w-9 h-9 rounded-full bg-[#B4B4B4] hover:bg-[#9E9E9E] text-white flex items-center justify-center shrink-0 relative transition-all cursor-pointer active:scale-95"
                 >
@@ -980,47 +980,55 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                     <Plus size={15} strokeWidth={2.4} />
                   </button>
 
-                  <div className="pt-1 mt-1 border-t border-slate-100 space-y-0.5">
-                    <Link
-                      href="/user/dashboard"
-                      prefetch={true}
-                      onClick={onCloseMenus}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 font-medium text-slate-700"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <LayoutDashboard size={14} className="text-[#C72B62]" />
-                        <span>Customer Dashboard</span>
-                      </span>
-                    </Link>
-                    <Link
-                      href="/host/dashboard"
-                      prefetch={true}
-                      onClick={onCloseMenus}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 font-medium text-slate-700"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <LayoutDashboard size={14} className="text-slate-600" />
-                        <span>Host Dashboard</span>
-                      </span>
-                    </Link>
-                  </div>
+                  {profile.email && (
+                    <>
+                      <div className="pt-1 mt-1 border-t border-slate-100 space-y-0.5">
+                        <Link
+                          href="/user/dashboard"
+                          prefetch={true}
+                          onClick={onCloseMenus}
+                          className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 font-medium text-slate-700"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <LayoutDashboard size={14} className="text-[#C72B62]" />
+                            <span>Customer Dashboard</span>
+                          </span>
+                        </Link>
+                        {(profile.role === 'host' || profile.role === 'admin') && (
+                          <Link
+                            href="/host/dashboard"
+                            prefetch={true}
+                            onClick={onCloseMenus}
+                            className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 font-medium text-slate-700"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <LayoutDashboard size={14} className="text-slate-600" />
+                              <span>Host Dashboard</span>
+                            </span>
+                          </Link>
+                        )}
+                      </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onCloseMenus();
-                      onOpenAdminModal();
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer mt-1"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Shield size={14} />
-                      <span>Admin Panel</span>
-                    </span>
-                    <span className="text-[10px] font-medium text-white/80">
-                      Logo & Site
-                    </span>
-                  </button>
+                      {profile.role === 'admin' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onCloseMenus();
+                            onOpenAdminModal();
+                          }}
+                          className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer mt-1"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <Shield size={14} />
+                            <span>Admin Panel</span>
+                          </span>
+                          <span className="text-[10px] font-medium text-white/80">
+                            Logo & Site
+                          </span>
+                        </button>
+                      )}
+                    </>
+                  )}
                 </div>
 
                 {/* Currency Switcher */}
