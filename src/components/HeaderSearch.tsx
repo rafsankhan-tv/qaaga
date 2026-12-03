@@ -2,7 +2,6 @@
 
 import React, { useRef, useEffect, useState } from 'react';
 import Link from 'next/link';
-import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Bell,
@@ -29,23 +28,10 @@ import {
   SiteBranding,
 } from '@/data/listings';
 import { BrandLogo } from './BrandLogo';
-
-const SearchLocationPanel = dynamic(
-  () => import('./SearchLocationPanel').then((m) => m.SearchLocationPanel),
-  { ssr: false }
-);
-const SearchCalendar = dynamic(
-  () => import('./SearchCalendar').then((m) => m.SearchCalendar),
-  { ssr: false }
-);
-const SearchGuestSelector = dynamic(
-  () => import('./SearchGuestSelector').then((m) => m.SearchGuestSelector),
-  { ssr: false }
-);
-const MobileSearchModal = dynamic(
-  () => import('./MobileSearchModal').then((m) => m.MobileSearchModal),
-  { ssr: false }
-);
+import { SearchLocationPanel } from './SearchLocationPanel';
+import { SearchCalendar } from './SearchCalendar';
+import { SearchGuestSelector } from './SearchGuestSelector';
+import { MobileSearchModal } from './MobileSearchModal';
 
 interface HeaderSearchProps {
   branding: SiteBranding;
@@ -176,14 +162,14 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
 
   const shouldCollapse = isScrolled && !isManualExpand;
 
-  const handleOpenSearchModal = (tab: 'where' | 'when' | 'who' = 'where') => {
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
-      setMobileInitialTab(tab);
-      setIsMobileModalOpen(true);
-    } else {
-      setIsManualExpand(true);
-      onSetActivePopover(tab);
-    }
+  const openMobileSearchTab = (tab: 'where' | 'when' | 'who' = 'where') => {
+    setMobileInitialTab(tab);
+    setIsMobileModalOpen(true);
+  };
+
+  const openDesktopSearchPopover = (tab: 'where' | 'when' | 'who' = 'where') => {
+    setIsManualExpand(true);
+    onSetActivePopover(tab);
   };
 
   useEffect(() => {
@@ -201,6 +187,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
+      if (isMobileModalOpen) return;
       const target = e.target as Node;
       const inSearch = searchRef.current && searchRef.current.contains(target);
       const inCompact = compactPillRef.current && compactPillRef.current.contains(target);
@@ -214,7 +201,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
     };
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, [onSetActivePopover, onCloseMenus]);
+  }, [onSetActivePopover, onCloseMenus, isMobileModalOpen]);
 
   const isScrolledRef = useRef(false);
   const isManualExpandRef = useRef(false);
@@ -397,14 +384,15 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
       {/* =================================================================== */}
       {/* MOBILE SINGLE STICKY 3-SEGMENT SEARCH BAR (Never duplicates)        */}
       {/* =================================================================== */}
-      <div className="md:hidden sticky top-0 z-40 bg-white/98 backdrop-blur-md w-full px-3.5 py-2 border-b border-slate-100/90">
+      <div className="md:hidden sticky top-0 z-[60] bg-white/95 backdrop-blur-md w-full px-3.5 py-2 border-b border-slate-100/90">
         <div
           data-testid="mobile-search-pill"
           className="w-full rounded-full bg-white border border-slate-300/95 shadow-[0_2px_10px_rgba(15,23,42,0.06)] flex items-center pl-4 pr-1.5 py-1.5"
         >
           <button
             type="button"
-            onClick={() => handleOpenSearchModal('where')}
+            data-testid="mobile-search-where"
+            onClick={() => openMobileSearchTab('where')}
             className="flex-1 min-w-0 text-left pr-2 cursor-pointer focus:outline-none"
           >
             <span className="block text-[13px] font-extrabold text-slate-950 leading-tight truncate">
@@ -423,7 +411,8 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
 
           <button
             type="button"
-            onClick={() => handleOpenSearchModal('when')}
+            data-testid="mobile-search-when"
+            onClick={() => openMobileSearchTab('when')}
             className="w-[27%] min-w-0 text-left px-2.5 cursor-pointer focus:outline-none"
           >
             <span className="block text-[13px] font-extrabold text-slate-950 leading-tight truncate">
@@ -442,7 +431,8 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
 
           <button
             type="button"
-            onClick={() => handleOpenSearchModal('who')}
+            data-testid="mobile-search-who"
+            onClick={() => openMobileSearchTab('who')}
             className="w-[24%] min-w-0 text-left pl-2.5 pr-1 cursor-pointer focus:outline-none"
           >
             <span className="block text-[13px] font-extrabold text-slate-950 leading-tight truncate">
@@ -464,7 +454,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
               if (whereQuery.trim() || selectedDates.display || guestSummaryText) {
                 handleExecuteSearch();
               } else {
-                handleOpenSearchModal('where');
+                openMobileSearchTab('where');
               }
             }}
             className="w-9 h-9 rounded-full bg-[#FF2E5B] hover:bg-[#E61E4D] text-white flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(255,46,91,0.3)] active:scale-95 transition-transform cursor-pointer"
@@ -478,7 +468,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
       {/* DESKTOP STICKY HEADER (>= 768px, Preserved Intact)                  */}
       {/* =================================================================== */}
       <div
-        className={`hidden md:block sticky top-0 z-50 bg-white/98 backdrop-blur-md w-full transition-[box-shadow,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`hidden md:block sticky top-0 z-[80] bg-white/95 backdrop-blur-md w-full transition-[box-shadow,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           shouldCollapse
             ? 'border-b border-slate-200/90 shadow-[0_4px_20px_rgba(15,23,42,0.06)]'
             : 'border-b border-slate-200/60 shadow-none'
@@ -570,49 +560,68 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                   : 'opacity-0 scale-95 pointer-events-none translate-y-2 absolute invisible'
               }`}
             >
-              <button
-                type="button"
+              <div
                 data-testid="compact-search-pill"
-                aria-label="Search destination, dates, guests"
-                onClick={() => handleOpenSearchModal('where')}
-                className="inline-flex items-center gap-1.5 sm:gap-2.5 bg-white border border-slate-300/90 hover:border-slate-400 rounded-full pl-2 sm:pl-3.5 pr-1 sm:pr-1.5 py-1 sm:py-1.5 shadow-[0_2px_8px_rgba(15,23,42,0.08)] hover:shadow-[0_4px_14px_rgba(15,23,42,0.14)] transition-shadow cursor-pointer group min-w-0"
+                className="inline-flex items-center gap-1 sm:gap-1.5 bg-white border border-slate-300/90 hover:border-slate-400 rounded-full pl-2 sm:pl-3.5 pr-1 sm:pr-1.5 py-1 sm:py-1.5 shadow-[0_2px_8px_rgba(15,23,42,0.08)] hover:shadow-[0_4px_14px_rgba(15,23,42,0.14)] transition-shadow group min-w-0"
               >
-                {/* Stay / Category Logo beside Where */}
-                <img
-                  src={displayCategoryIcon}
-                  alt="Stay"
-                  width={24}
-                  height={24}
-                  decoding="async"
-                  aria-hidden="true"
-                  referrerPolicy="no-referrer"
-                  className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 object-contain shrink-0"
-                />
-
-                <span className="text-[11px] sm:text-[12.5px] md:text-[13.5px] font-bold text-slate-900 truncate max-w-[65px] sm:max-w-[100px] md:max-w-[130px]">
-                  {displayWhere}
-                </span>
+                <button
+                  type="button"
+                  aria-label="Choose destination"
+                  onClick={() => openDesktopSearchPopover('where')}
+                  className="inline-flex items-center gap-1.5 sm:gap-2 px-1.5 py-0.5 rounded-full hover:bg-slate-100/80 cursor-pointer min-w-0 transition-colors"
+                >
+                  <img
+                    src={displayCategoryIcon}
+                    alt="Stay"
+                    width={24}
+                    height={24}
+                    decoding="async"
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 object-contain shrink-0"
+                  />
+                  <span className="text-[11px] sm:text-[12.5px] md:text-[13.5px] font-bold text-slate-900 truncate max-w-[65px] sm:max-w-[100px] md:max-w-[130px]">
+                    {displayWhere}
+                  </span>
+                </button>
 
                 <span className="w-[1px] sm:w-[1.5px] h-3 sm:h-3.5 md:h-4 bg-slate-300 shrink-0" aria-hidden="true" />
 
-                <span className="text-[11px] sm:text-[12.5px] md:text-[13.5px] font-bold text-slate-900 truncate max-w-[55px] sm:max-w-[90px] md:max-w-[120px]">
-                  {displayWhen}
-                </span>
+                <button
+                  type="button"
+                  aria-label="Choose dates"
+                  onClick={() => openDesktopSearchPopover('when')}
+                  className="px-1.5 py-0.5 rounded-full hover:bg-slate-100/80 cursor-pointer min-w-0 transition-colors"
+                >
+                  <span className="block text-[11px] sm:text-[12.5px] md:text-[13.5px] font-bold text-slate-900 truncate max-w-[55px] sm:max-w-[90px] md:max-w-[120px]">
+                    {displayWhen}
+                  </span>
+                </button>
 
                 <span className="hidden sm:inline-block w-[1px] sm:w-[1.5px] h-3 sm:h-3.5 md:h-4 bg-slate-300 shrink-0" aria-hidden="true" />
 
-                <span className="hidden sm:inline-block text-[11px] sm:text-[12.5px] md:text-[13.5px] font-normal text-slate-700 truncate max-w-[55px] sm:max-w-[85px] md:max-w-[110px]">
-                  {displayWho}
-                </span>
+                <button
+                  type="button"
+                  aria-label="Choose guests"
+                  onClick={() => openDesktopSearchPopover('who')}
+                  className="hidden sm:inline-flex px-1.5 py-0.5 rounded-full hover:bg-slate-100/80 cursor-pointer min-w-0 transition-colors"
+                >
+                  <span className="text-[11px] sm:text-[12.5px] md:text-[13.5px] font-normal text-slate-700 truncate max-w-[55px] sm:max-w-[85px] md:max-w-[110px]">
+                    {displayWho}
+                  </span>
+                </button>
 
                 {/* Gradient Search Button */}
-                <span
-                  className="search-button w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center shrink-0 ml-0.5 sm:ml-1 transition-transform duration-200 ease-out group-hover:scale-105"
+                <button
+                  type="button"
+                  aria-label="Search destination, dates, guests"
+                  onClick={() => openDesktopSearchPopover('where')}
+                  className="search-button w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center shrink-0 ml-0.5 sm:ml-1 transition-transform duration-200 ease-out hover:scale-105 cursor-pointer"
                   style={{ borderRadius: '32px' }}
                 >
                   <Search size={14} className="text-white" strokeWidth={2.5} />
-                </span>
-              </button>
+                </button>
+              </div>
 
               {/* Plus Button beside Search Button: linear-gradient(90deg, #E91D58, #D90065), white plus icon */}
               <button
@@ -704,7 +713,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.96 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute right-0 top-11 sm:top-12 w-80 sm:w-96 bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.18)] border border-slate-200 py-3 z-50 text-left"
+                  className="absolute right-0 top-11 sm:top-12 w-80 sm:w-96 bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.18)] border border-slate-200 py-3 z-[95] text-left"
                 >
                 {/* Header */}
                 <div className="px-4 pb-2.5 border-b border-slate-100 flex items-center justify-between">
@@ -886,7 +895,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.96 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute right-0 top-11 sm:top-12 w-72 bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.16)] border border-slate-200 py-2 z-50 text-left"
+                  className="absolute right-0 top-11 sm:top-12 w-72 bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.16)] border border-slate-200 py-2 z-[95] text-left"
                 >
                 {/* Primary Log In or Sign Up Button */}
                 <div className="p-1.5 border-b border-slate-100">
@@ -1077,7 +1086,8 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
             >
             {/* Segment 1: Where */}
             <div
-              onClick={() => handleOpenSearchModal('where')}
+              data-testid="search-where-segment"
+              onClick={() => openDesktopSearchPopover('where')}
               className={`flex-1 min-w-0 py-1.5 sm:py-2 px-3 sm:px-4 rounded-full flex items-center justify-between gap-1 cursor-pointer transition-all ${
                 activePopover === 'where'
                   ? 'bg-white shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-slate-200/90'
@@ -1098,11 +1108,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                   id="qaaga-where-input"
                   type="text"
                   value={whereQuery}
-                  onFocus={() => {
-                    if (typeof window !== 'undefined' && window.innerWidth >= 768) {
-                      onSetActivePopover('where');
-                    }
-                  }}
+                  onFocus={() => openDesktopSearchPopover('where')}
                   onChange={(e) => onWhereChange(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -1144,7 +1150,8 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
             {/* Segment 2: When */}
             <button
               type="button"
-              onClick={() => handleOpenSearchModal('when')}
+              data-testid="search-when-segment"
+              onClick={() => openDesktopSearchPopover('when')}
               className={`w-[28%] sm:w-[32%] min-w-0 text-left py-1.5 sm:py-2 px-3 sm:px-4 rounded-full transition-all cursor-pointer ${
                 activePopover === 'when'
                   ? 'bg-white shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-slate-200/90'
@@ -1182,7 +1189,8 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
             {/* Segment 3: Who */}
             <button
               type="button"
-              onClick={() => handleOpenSearchModal('who')}
+              data-testid="search-who-segment"
+              onClick={() => openDesktopSearchPopover('who')}
               className={`w-[24%] sm:w-[26%] min-w-0 text-left py-1.5 sm:py-2 px-3 sm:px-4 rounded-full transition-all cursor-pointer ${
                 activePopover === 'who'
                   ? 'bg-white shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-slate-200/90'
@@ -1258,11 +1266,12 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
             {activePopover === 'where' && (
               <motion.div
                 key="popover-where"
+                data-lenis-prevent
                 initial={{ opacity: 0, y: 12, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.98 }}
                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-1/4 md:-translate-x-1/4 md:mx-0 w-full max-w-[480px] bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-5 z-40 text-left ${
+                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-1/4 md:-translate-x-1/4 md:mx-0 w-full max-w-[min(480px,calc(100vw-32px))] bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-5 z-[90] text-left ${
                   shouldCollapse ? 'top-[50px] sm:top-[56px]' : 'top-[66px] sm:top-[74px]'
                 }`}
               >
@@ -1284,11 +1293,12 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
             {activePopover === 'when' && (
               <motion.div
                 key="popover-when"
+                data-lenis-prevent
                 initial={{ opacity: 0, y: 12, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.98 }}
                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-1/2 md:-translate-x-1/2 md:mx-0 w-full max-w-[760px] bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-6 z-40 text-left ${
+                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-1/2 md:-translate-x-1/2 md:mx-0 w-full max-w-[min(760px,calc(100vw-32px))] bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-6 z-[90] text-left ${
                   shouldCollapse ? 'top-[50px] sm:top-[56px]' : 'top-[66px] sm:top-[74px]'
                 }`}
               >
@@ -1328,11 +1338,12 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
             {activePopover === 'who' && (
               <motion.div
                 key="popover-who"
+                data-lenis-prevent
                 initial={{ opacity: 0, y: 12, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.98 }}
                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-auto md:mx-0 md:right-16 w-full max-w-[400px] bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-5 z-40 text-left ${
+                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-auto md:mx-0 md:right-8 lg:right-16 w-full max-w-[min(400px,calc(100vw-32px))] bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-5 z-[90] text-left ${
                   shouldCollapse ? 'top-[50px] sm:top-[56px]' : 'top-[66px] sm:top-[74px]'
                 }`}
               >

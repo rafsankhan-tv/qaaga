@@ -1463,7 +1463,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       {/* =================================================================== */}
       {/* MAIN MARKETPLACE CANVAS                                             */}
       {/* =================================================================== */}
-      <main id="qaaga-listings-canvas" className="flex-1 w-full min-h-[calc(100vh-100px)] px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 3xl:px-20 pt-3.5 sm:pt-7 pb-10 sm:pb-14 space-y-6 sm:space-y-11">
+      <main id="qaaga-listings-canvas" className="relative z-0 flex-1 w-full min-h-[calc(100vh-100px)] px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 3xl:px-20 pt-3.5 sm:pt-7 pb-10 sm:pb-14 space-y-6 sm:space-y-11">
         {/* ----------------------------------------------------------------- */}
         {/* CASE A: ACTIVE SEARCH RESULTS ON "ALL"                            */}
         {/* ----------------------------------------------------------------- */}
@@ -2191,7 +2191,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       {/* =================================================================== */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/98 backdrop-blur-md border-t border-slate-100 h-16 px-3 grid grid-cols-5 items-center"
+        className="md:hidden fixed bottom-0 inset-x-0 z-[60] bg-white/95 backdrop-blur-md border-t border-slate-100 h-16 px-3 grid grid-cols-5 items-center"
       >
         {/* 1. Home */}
         <button
@@ -2322,7 +2322,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-950 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs sm:text-sm max-w-[92vw]"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[100] bg-slate-950 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs sm:text-sm max-w-[92vw]"
         >
           <span className="truncate">{toast.message}</span>
           {toast.onUndo && (

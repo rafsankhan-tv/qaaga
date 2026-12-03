@@ -215,8 +215,8 @@ export default function PropertiesCatalogClient({
           {
             id: 'bk-' + crypto.randomUUID(),
             listingId: selectedListing.id,
-            checkInDate: checkInIso,
-            checkOutDate: checkOutIso,
+            checkIn: checkInIso,
+            checkOut: checkOutIso,
             title: selectedListing.title,
             area: selectedListing.area,
             image: selectedListing.image,
