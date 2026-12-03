@@ -741,25 +741,47 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         setExplorerCollection({ mode: 'wishlist', title: 'Wishlist' });
         setSelectedListing(null);
       } else if (path === '/my-bookings') {
-        setIsTripsOpen(true);
+        if (profile.email) {
+          setIsTripsOpen(true);
+        } else {
+          setIsAuthModalOpen(true);
+          navigateTo('/login');
+        }
       } else if (path === '/login' || path === '/register') {
         setIsAuthModalOpen(true);
       } else if (path === '/profile') {
-        setIsProfileOpen(true);
+        if (profile.email) {
+          setIsProfileOpen(true);
+        } else {
+          setIsAuthModalOpen(true);
+          navigateTo('/login');
+        }
       } else if (path === '/contact') {
         setIsHelpOpen(true);
       } else if (path === '/admin') {
-        setIsAdminOpen(true);
+        if (profile.role === 'admin') {
+          setIsAdminOpen(true);
+        } else if (profile.email) {
+          window.location.assign('/user/dashboard');
+        } else {
+          setIsAuthModalOpen(true);
+          navigateTo('/login');
+        }
       } else if (path === '/messages') {
-        setIsMessagesOpen(true);
+        if (profile.email) {
+          setIsMessagesOpen(true);
+        } else {
+          setIsAuthModalOpen(true);
+          navigateTo('/login');
+        }
       } else if (path === '/host') {
-        setIsHostModalOpen(true);
+        handleOpenHostEntry();
       }
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [allListings]);
+  }, [allListings, profile.email, profile.role, navigateTo]);
 
   // Synchronize initialListingId with allListings
   useEffect(() => {
