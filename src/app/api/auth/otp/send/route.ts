@@ -33,7 +33,9 @@ export async function POST(req: NextRequest) {
       email: cleanEmail,
       options: {
         shouldCreateUser: true,
-        ...(env.siteUrl ? { emailRedirectTo: `${env.siteUrl}/auth/callback` } : {}),
+        // If the configured Supabase template sends a magic link instead of a numeric OTP,
+        // return to the real app root where the Supabase client can complete the auth session.
+        ...(env.siteUrl ? { emailRedirectTo: env.siteUrl } : {}),
         data: {
           full_name: parsed.data.fullName || cleanEmail.split('@')[0],
           requested_role: 'guest',
