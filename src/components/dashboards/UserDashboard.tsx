@@ -65,7 +65,7 @@ export default function UserDashboard({
     fullName: 'Guest User',
     email: '',
     city: 'Kuala Lumpur',
-    role: 'customer',
+    role: 'guest',
     verified: false,
     identity_status: 'unverified',
   });
@@ -165,7 +165,7 @@ export default function UserDashboard({
             currentEmail.split('@')[0],
           email: currentEmail,
           city: 'Kuala Lumpur',
-          role: 'customer',
+          role: 'guest',
           verified: Boolean(session.user.email_confirmed_at),
           identity_status: 'unverified',
         };
