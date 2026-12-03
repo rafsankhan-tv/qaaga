@@ -15,22 +15,22 @@ export const ListingCardSkeleton: React.FC<ListingCardSkeletonProps> = ({
   if (carouselItem) {
     if (variant === 'recent') {
       responsiveWidthClass =
-        'snap-start shrink-0 w-[calc((100%-30px)/3.25)] min-[540px]:w-[calc((100%-48px)/4.25)] sm:w-[calc((100%-60px)/5.25)] md:w-[calc((100%-80px)/6)] lg:w-[calc((100%-112px)/8)]';
+        'snap-start shrink-0 w-[calc((100%-30px)/3.25)] min-[540px]:w-[calc((100%-48px)/4.25)] sm:w-[calc((100%-60px)/5.25)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-80px)/6)]';
     } else if (variant === 'wishlist') {
       responsiveWidthClass =
-        'snap-start shrink-0 w-[calc((100%-12px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-64px)/5)]';
+        'snap-start shrink-0 w-[calc((100%-12px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-80px)/6)]';
     } else {
       responsiveWidthClass =
-        'snap-start shrink-0 w-[calc((100%-12px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-64px)/5)] xl:w-[calc((100%-80px)/6)] 2xl:w-[calc((100%-100px)/7)]';
+        'snap-start shrink-0 w-[calc((100%-12px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-80px)/6)]';
     }
   }
 
   const frameShapeClass =
     variant === 'recent'
-      ? 'aspect-square rounded-[14px] sm:aspect-[1.05/1] sm:rounded-[20px]'
+      ? 'aspect-square rounded-[14px] md:aspect-[1.03/1] md:rounded-[18px]'
       : variant === 'wishlist'
-      ? 'aspect-[1.32/1] sm:aspect-[1.05/1] rounded-[14px] sm:rounded-[20px]'
-      : 'aspect-[1.05/1] rounded-[14px] sm:rounded-[20px]';
+      ? 'aspect-[1.32/1] sm:aspect-[1.05/1] md:aspect-[1.03/1] rounded-[14px] md:rounded-[18px]'
+      : 'aspect-[1.03/1] rounded-[14px] md:rounded-[18px]';
 
   return (
     <div

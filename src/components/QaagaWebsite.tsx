@@ -1463,7 +1463,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       {/* =================================================================== */}
       {/* MAIN MARKETPLACE CANVAS                                             */}
       {/* =================================================================== */}
-      <main id="qaaga-listings-canvas" className="relative z-0 flex-1 w-full min-h-[calc(100vh-100px)] px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 3xl:px-20 pt-3.5 sm:pt-7 pb-10 sm:pb-14 space-y-6 sm:space-y-11">
+      <main id="qaaga-listings-canvas" className="relative z-0 flex-1 w-full max-w-[1440px] mx-auto min-h-[calc(100vh-100px)] px-4 sm:px-6 lg:px-10 xl:px-14 pt-3.5 sm:pt-6 pb-10 sm:pb-14 space-y-6 sm:space-y-8">
         {/* ----------------------------------------------------------------- */}
         {/* CASE A: ACTIVE SEARCH RESULTS ON "ALL"                            */}
         {/* ----------------------------------------------------------------- */}
@@ -1588,7 +1588,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     <div className="flex items-center justify-between gap-4">
                       <h2
                         id="heading-recently-viewed"
-                        className="text-[15px] sm:text-[22px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em]"
+                        className="text-[15px] sm:text-[20px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em]"
                       >
                         Recently viewed
                       </h2>
@@ -1616,7 +1616,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     <div
                       ref={recentCarouselRef}
                       data-lenis-prevent
-                      className="carousel-scroll flex gap-2.5 sm:gap-3.5 lg:gap-4 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
+                      className="carousel-scroll flex gap-2.5 sm:gap-4 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
                     >
                       {recentlyViewedListings.map((item, idx) => (
                         <ListingCard
@@ -1642,7 +1642,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                   <div className="flex items-center justify-between gap-4">
                     <h2
                       id="heading-wishlist"
-                      className="text-[15px] sm:text-[22px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em]"
+                      className="text-[15px] sm:text-[20px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em]"
                     >
                       Wishlist
                     </h2>
@@ -1736,7 +1736,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                         >
                           <h2
                             id="heading-popular-kl"
-                            className="text-[15px] sm:text-[22px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
+                            className="text-[15px] sm:text-[20px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
                           >
                             <span className="sm:hidden">Popular</span>
                             <span className="hidden sm:inline">Popular homes in Kuala Lumpur</span>
@@ -1831,7 +1831,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                         >
                           <h2
                             id="heading-experiences-services"
-                            className="text-[15px] sm:text-[22px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
+                            className="text-[15px] sm:text-[20px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
                           >
                             <span className="sm:hidden">Offer</span>
                             <span className="hidden sm:inline">Experiences & services in Kuala Lumpur</span>

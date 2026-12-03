@@ -471,218 +471,185 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
         className={`hidden md:block sticky top-0 z-[80] bg-white/95 backdrop-blur-md w-full transition-[box-shadow,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           shouldCollapse
             ? 'border-b border-slate-200/90 shadow-[0_4px_20px_rgba(15,23,42,0.06)]'
-            : 'border-b border-slate-200/60 shadow-none'
+            : 'border-b border-slate-200/80 shadow-none'
         }`}
       >
         <div
-          className={`w-full px-3 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 ${
+          className={`w-full max-w-[1440px] mx-auto px-6 lg:px-10 xl:px-14 ${
             shouldCollapse
-              ? 'py-2 sm:py-2.5 space-y-0'
-              : 'pt-3 sm:pt-4 pb-3 sm:pb-4 space-y-2.5 sm:space-y-4'
+              ? 'py-2.5 space-y-0'
+              : 'pt-4 pb-5 space-y-4'
           }`}
         >
           {/* ================================================================= */}
-          {/* ROW 1: qaaga.com — Centered Tabs / Compact Pill — Host, Bell, User */}
+          {/* ROW 1: qaaga.com — Centered Tabs / Compact Pill — Host, User, Menu */}
           {/* ================================================================= */}
-          <header className="w-full flex items-center justify-between gap-1.5 sm:gap-3 md:gap-4">
+          <header className="w-full flex items-center justify-between gap-4">
             {/* Top-Left Official Brand Logo */}
             <div className="flex items-center shrink-0">
               <button
                 type="button"
                 aria-label="qaaga.com home"
                 onClick={onResetHome}
-                className={`inline-flex items-center leading-none cursor-pointer shrink-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C72B62] rounded-xl transition-transform duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] origin-left ${
-                  shouldCollapse ? 'scale-[0.82] sm:scale-[0.92]' : 'scale-100'
+                className={`inline-flex items-center leading-none cursor-pointer shrink-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF2E5B] rounded-xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] origin-left ${
+                  shouldCollapse ? 'scale-[0.88]' : 'scale-100'
                 }`}
               >
                 <BrandLogo branding={branding} variant="header" />
               </button>
             </div>
 
-            {/* Center: Desktop Category Tabs (Top) OR Compact Search Pill + Plus Button (Scrolled) */}
+            {/* Center: EITHER Category Tabs (at top) OR Single Compact Search Pill (when scrolled) — Never both */}
             <div
               ref={compactPillRef}
-              className={`hidden md:flex items-center justify-center relative min-h-[44px] sm:min-h-[48px] px-1 sm:px-2 min-w-0 ${
-                shouldCollapse ? 'md:flex-initial' : 'flex-1'
-              }`}
+              className="flex-1 flex items-center justify-center relative min-h-[44px] px-2 min-w-0"
             >
-              {/* Desktop Category Tabs: Shown at top on md+ */}
-              <nav
-                aria-label="Listing categories"
-                className={`hidden md:flex items-center justify-center gap-4 sm:gap-7 lg:gap-10 overflow-x-auto scrollbar-none px-0.5 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                  shouldCollapse
-                    ? 'opacity-0 scale-95 pointer-events-none -translate-y-2 absolute invisible'
-                    : 'opacity-100 scale-100 pointer-events-auto translate-y-0 visible'
-                }`}
-              >
-              {CATEGORY_TABS.map((tab) => {
-                const isActive = activeCategory === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => onSelectCategory(tab.id)}
-                    className={`relative flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer pb-2.5 pt-1 ${
-                      isActive
-                        ? 'text-slate-950 font-semibold'
-                        : 'text-slate-500 hover:text-slate-800 font-semibold'
-                    }`}
+              {!shouldCollapse ? (
+                <nav
+                  aria-label="Listing categories"
+                  className="flex items-center justify-center gap-6 lg:gap-10 overflow-x-auto scrollbar-none px-1"
+                >
+                  {CATEGORY_TABS.map((tab) => {
+                    const isActive = activeCategory === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => onSelectCategory(tab.id)}
+                        className={`relative flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer pb-2 pt-1 ${
+                          isActive
+                            ? 'text-slate-950 font-semibold'
+                            : 'text-slate-600 hover:text-slate-900 font-semibold'
+                        }`}
+                      >
+                        <img
+                          src={tab.iconSrc}
+                          alt=""
+                          width={34}
+                          height={34}
+                          decoding="async"
+                          aria-hidden="true"
+                          referrerPolicy="no-referrer"
+                          className={`w-7 h-7 lg:w-8 lg:h-8 object-contain transition-transform duration-200 ${
+                            isActive ? 'scale-105' : 'opacity-95 hover:opacity-100'
+                          }`}
+                        />
+                        <span className="text-[13.5px] lg:text-[14px] font-semibold tracking-[-0.01em]">
+                          {tab.label}
+                        </span>
+
+                        {isActive && (
+                          <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-slate-900 rounded-full" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
+              ) : (
+                <div className="flex items-center gap-2.5 max-w-full">
+                  <div
+                    data-testid="compact-search-pill"
+                    className="inline-flex items-center gap-1.5 bg-white border border-slate-300/90 hover:border-slate-400 rounded-full pl-3.5 pr-1.5 py-1.5 shadow-[0_2px_8px_rgba(15,23,42,0.08)] hover:shadow-[0_4px_14px_rgba(15,23,42,0.12)] transition-shadow min-w-0"
                   >
-                    <img
-                      src={tab.iconSrc}
-                      alt=""
-                      width={36}
-                      height={36}
-                      decoding="async"
-                      aria-hidden="true"
-                      referrerPolicy="no-referrer"
-                      className={`w-6 h-6 min-[410px]:w-7 min-[410px]:h-7 sm:w-9 sm:h-9 object-contain transition-transform duration-200 ${
-                        isActive ? 'scale-105' : 'opacity-95 hover:opacity-100'
-                      }`}
-                    />
-                    <span className="text-[12.5px] min-[410px]:text-[13.5px] sm:text-[14.5px] font-semibold tracking-[-0.01em]">
-                      {tab.label}
-                    </span>
+                    <button
+                      type="button"
+                      aria-label="Choose destination"
+                      onClick={() => openDesktopSearchPopover('where')}
+                      className="inline-flex items-center gap-2 px-1.5 py-0.5 rounded-full hover:bg-slate-100/80 cursor-pointer min-w-0 transition-colors"
+                    >
+                      <img
+                        src={displayCategoryIcon}
+                        alt="Stay"
+                        width={22}
+                        height={22}
+                        decoding="async"
+                        aria-hidden="true"
+                        referrerPolicy="no-referrer"
+                        className="w-5 h-5 object-contain shrink-0"
+                      />
+                      <span className="text-[13px] font-bold text-slate-900 truncate max-w-[130px]">
+                        {displayWhere}
+                      </span>
+                    </button>
 
-                    {isActive && (
-                      <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-slate-900 rounded-full" />
-                    )}
+                    <span className="w-[1.5px] h-4 bg-slate-800 shrink-0" aria-hidden="true" />
+
+                    <button
+                      type="button"
+                      aria-label="Choose dates"
+                      onClick={() => openDesktopSearchPopover('when')}
+                      className="px-1.5 py-0.5 rounded-full hover:bg-slate-100/80 cursor-pointer min-w-0 transition-colors"
+                    >
+                      <span className="block text-[13px] font-bold text-slate-900 truncate max-w-[120px]">
+                        {displayWhen}
+                      </span>
+                    </button>
+
+                    <span className="w-[1.5px] h-4 bg-slate-800 shrink-0" aria-hidden="true" />
+
+                    <button
+                      type="button"
+                      aria-label="Choose guests"
+                      onClick={() => openDesktopSearchPopover('who')}
+                      className="inline-flex px-1.5 py-0.5 rounded-full hover:bg-slate-100/80 cursor-pointer min-w-0 transition-colors"
+                    >
+                      <span className="text-[13px] font-normal text-slate-700 truncate max-w-[110px]">
+                        {displayWho}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label="Search destination, dates, guests"
+                      onClick={() => openDesktopSearchPopover('where')}
+                      className="w-8 h-8 rounded-full bg-[#FF2E5B] hover:bg-[#E61E4D] text-white flex items-center justify-center shrink-0 ml-1 transition-transform duration-200 hover:scale-105 cursor-pointer"
+                    >
+                      <Search size={14} className="text-white" strokeWidth={2.5} />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-label="Create new listing"
+                    onClick={onOpenHostModal}
+                    className="flex w-9 h-9 rounded-full bg-white border border-slate-300/90 hover:border-slate-400 items-center justify-center active:scale-95 transition-all shrink-0 cursor-pointer shadow-[0_2px_8px_rgba(15,23,42,0.06)] hover:scale-105"
+                  >
+                    <Plus size={17} strokeWidth={2.4} className="text-[#FF2E5B]" />
                   </button>
-                );
-              })}
-            </nav>
-
-            {/* Compact Search Pill + Adjacent '+' Button: Shown on scroll on all screen sizes */}
-            <div
-              className={`flex items-center gap-1.5 sm:gap-2.5 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] max-w-full ${
-                shouldCollapse
-                  ? 'opacity-100 scale-100 pointer-events-auto translate-y-0 visible'
-                  : 'opacity-0 scale-95 pointer-events-none translate-y-2 absolute invisible'
-              }`}
-            >
-              <div
-                data-testid="compact-search-pill"
-                className="inline-flex items-center gap-1 sm:gap-1.5 bg-white border border-slate-300/90 hover:border-slate-400 rounded-full pl-2 sm:pl-3.5 pr-1 sm:pr-1.5 py-1 sm:py-1.5 shadow-[0_2px_8px_rgba(15,23,42,0.08)] hover:shadow-[0_4px_14px_rgba(15,23,42,0.14)] transition-shadow group min-w-0"
-              >
-                <button
-                  type="button"
-                  aria-label="Choose destination"
-                  onClick={() => openDesktopSearchPopover('where')}
-                  className="inline-flex items-center gap-1.5 sm:gap-2 px-1.5 py-0.5 rounded-full hover:bg-slate-100/80 cursor-pointer min-w-0 transition-colors"
-                >
-                  <img
-                    src={displayCategoryIcon}
-                    alt="Stay"
-                    width={24}
-                    height={24}
-                    decoding="async"
-                    aria-hidden="true"
-                    referrerPolicy="no-referrer"
-                    className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 object-contain shrink-0"
-                  />
-                  <span className="text-[11px] sm:text-[12.5px] md:text-[13.5px] font-bold text-slate-900 truncate max-w-[65px] sm:max-w-[100px] md:max-w-[130px]">
-                    {displayWhere}
-                  </span>
-                </button>
-
-                <span className="w-[1px] sm:w-[1.5px] h-3 sm:h-3.5 md:h-4 bg-slate-300 shrink-0" aria-hidden="true" />
-
-                <button
-                  type="button"
-                  aria-label="Choose dates"
-                  onClick={() => openDesktopSearchPopover('when')}
-                  className="px-1.5 py-0.5 rounded-full hover:bg-slate-100/80 cursor-pointer min-w-0 transition-colors"
-                >
-                  <span className="block text-[11px] sm:text-[12.5px] md:text-[13.5px] font-bold text-slate-900 truncate max-w-[55px] sm:max-w-[90px] md:max-w-[120px]">
-                    {displayWhen}
-                  </span>
-                </button>
-
-                <span className="hidden sm:inline-block w-[1px] sm:w-[1.5px] h-3 sm:h-3.5 md:h-4 bg-slate-300 shrink-0" aria-hidden="true" />
-
-                <button
-                  type="button"
-                  aria-label="Choose guests"
-                  onClick={() => openDesktopSearchPopover('who')}
-                  className="hidden sm:inline-flex px-1.5 py-0.5 rounded-full hover:bg-slate-100/80 cursor-pointer min-w-0 transition-colors"
-                >
-                  <span className="text-[11px] sm:text-[12.5px] md:text-[13.5px] font-normal text-slate-700 truncate max-w-[55px] sm:max-w-[85px] md:max-w-[110px]">
-                    {displayWho}
-                  </span>
-                </button>
-
-                {/* Gradient Search Button */}
-                <button
-                  type="button"
-                  aria-label="Search destination, dates, guests"
-                  onClick={() => openDesktopSearchPopover('where')}
-                  className="search-button w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center shrink-0 ml-0.5 sm:ml-1 transition-transform duration-200 ease-out hover:scale-105 cursor-pointer"
-                  style={{ borderRadius: '32px' }}
-                >
-                  <Search size={14} className="text-white" strokeWidth={2.5} />
-                </button>
-              </div>
-
-              {/* Plus Button beside Search Button: linear-gradient(90deg, #E91D58, #D90065), white plus icon */}
-              <button
-                type="button"
-                aria-label="Create new listing"
-                onClick={onOpenHostModal}
-                style={{
-                  background: 'linear-gradient(90deg, #E91D58, #D90065)',
-                  color: '#FFFFFF',
-                  borderRadius: '100px',
-                }}
-                className="flex w-7 h-7 sm:w-8 sm:h-8 border-0 border-none items-center justify-center text-white active:scale-95 transition-transform shrink-0 cursor-pointer shadow-[0_2px_8px_rgba(233,29,88,0.32)] hover:brightness-90 hover:scale-105"
-              >
-                <Plus size={16} strokeWidth={2.6} className="text-white" />
-              </button>
+                </div>
+              )}
             </div>
-          </div>
 
-          {/* Right: "become a host" + Notification Bell + Avatar Menu */}
-          <div
-            ref={rightUtilsRef}
-            className="relative flex items-center justify-end shrink-0 gap-1.5 sm:gap-2.5 md:gap-3 lg:gap-4"
-          >
-            <div className="flex items-center gap-1.5 sm:gap-2.5 md:gap-3.5 lg:gap-4">
-              <button
-                type="button"
-                onClick={onOpenHostModal}
-                className="hidden md:inline-flex items-center text-xs sm:text-[13px] md:text-[15px] text-slate-800 hover:text-slate-950 font-medium px-2 py-1 rounded-full hover:bg-slate-100/80 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <span>become a host</span>
-              </button>
+            {/* Right: "become a host" + Grey Avatar Circle + Grey Hamburger Circle */}
+            <div
+              ref={rightUtilsRef}
+              className="relative flex items-center justify-end shrink-0 gap-3"
+            >
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onOpenHostModal}
+                  className="inline-flex items-center text-[14px] text-slate-800 hover:text-slate-950 font-medium px-2 py-1 rounded-full hover:bg-slate-100/80 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <span>become a host</span>
+                </button>
 
-              {/* Notification Bell Icon + #C72B62 Combined Total Count */}
-              <button
-                type="button"
-                aria-label="Notifications"
-                onClick={onToggleNotif}
-                className="relative min-w-[34px] min-h-[34px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
-              >
-                <Bell
-                  size={21}
-                  className="fill-[#949494] text-[#767676] hover:fill-[#767676] transition-colors"
-                />
-                {(totalAlertsCount > 0 || notifications.length > 0) && (
-                  <span className="absolute top-0.5 right-0.5 text-[12px] sm:text-[14px] font-bold text-[#C72B62] leading-none tabular-nums">
-                    {totalAlertsCount > 0 ? totalAlertsCount : notifications.length}
-                  </span>
-                )}
-              </button>
-
-              {/* User Profile / Account Menu Pill (Airbnb style: hamburger + avatar, opens Account & Admin menu) */}
-              <button
-                type="button"
-                aria-label={profile.verified ? `${profile.fullName}'s account menu` : 'Main account menu'}
-                onClick={onToggleAccount}
-                className="flex items-center gap-2 pl-2.5 sm:pl-3 pr-1 sm:pr-1.5 py-1 rounded-full border border-slate-300 hover:border-slate-400 hover:shadow-md transition-all cursor-pointer bg-white active:scale-95 shrink-0"
-              >
-                <Menu size={16} className="text-slate-700 shrink-0 ml-0.5" />
-                <div
-                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-slate-300 text-white flex items-center justify-center shrink-0 relative ${
-                    profile.verified ? 'bg-[#C72B62]' : 'bg-[#717171]'
+                {/* User Profile Circle */}
+                <button
+                  type="button"
+                  aria-label={profile.verified ? `${profile.fullName}'s profile` : 'Sign in or profile'}
+                  onClick={() => {
+                    onCloseMenus();
+                    if (profile.verified) {
+                      onOpenProfileModal();
+                    } else {
+                      onOpenAuthModal();
+                    }
+                  }}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 relative transition-all cursor-pointer active:scale-95 ${
+                    profile.verified
+                      ? 'bg-[#FF2E5B] text-white'
+                      : 'bg-[#B4B4B4] hover:bg-[#9E9E9E] text-white'
                   }`}
                 >
                   {profile.avatarUrl ? (
@@ -692,18 +659,29 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                       className="w-full h-full rounded-full object-cover"
                     />
                   ) : profile.verified ? (
-                    <span className="text-xs sm:text-sm font-bold text-white uppercase select-none">
+                    <span className="text-xs font-bold text-white uppercase select-none">
                       {profile.fullName.charAt(0) || 'U'}
                     </span>
                   ) : (
-                    <User size={16} className="fill-white text-white" />
+                    <User size={19} className="fill-white text-white" />
                   )}
-                  {profile.verified && (
-                    <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-emerald-500 rounded-full border-2 border-white" />
+                </button>
+
+                {/* Hamburger Menu Circle */}
+                <button
+                  type="button"
+                  aria-label={profile.verified ? `${profile.fullName}'s account menu` : 'Main account menu'}
+                  onClick={onToggleAccount}
+                  className="w-9 h-9 rounded-full bg-[#B4B4B4] hover:bg-[#9E9E9E] text-white flex items-center justify-center shrink-0 relative transition-all cursor-pointer active:scale-95"
+                >
+                  <Menu size={18} strokeWidth={2.3} className="text-white" />
+                  {(totalAlertsCount > 0 || notifications.length > 0) && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#FF2E5B] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white tabular-nums">
+                      {totalAlertsCount > 0 ? totalAlertsCount : notifications.length}
+                    </span>
                   )}
-                </div>
-              </button>
-            </div>
+                </button>
+              </div>
 
             {/* Notifications Dropdown Popover with Messages, Bookings & Wishlist Access */}
             <AnimatePresence>
@@ -935,6 +913,22 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => {
+                      onToggleNotif();
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 font-medium cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Bell size={14} className="text-[#C72B62]" />
+                      <span>Notifications</span>
+                    </span>
+                    <span className="text-xs font-bold text-[#C72B62] tabular-nums">
+                      {totalAlertsCount > 0 ? totalAlertsCount : notifications.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
                       onCloseMenus();
                       onOpenMessages();
                     }}
@@ -1072,34 +1066,32 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
         </header>
 
         {/* ================================================================= */}
-        {/* ROW 2: Desktop 3-Segment Search Pill + '+'                         */}
+        {/* ROW 2: Desktop Single 3-Segment Search Pill + White Coral '+'     */}
         {/* ================================================================= */}
         {!shouldCollapse && (
           <div
             ref={searchRef}
-            className="relative flex flex-col items-center justify-center gap-2 sm:gap-3.5 w-full mt-2 sm:mt-4 mb-0 overflow-visible"
+            className="relative flex flex-col items-center justify-center w-full mt-1 mb-0 overflow-visible"
           >
-          {/* DESKTOP ONLY (hidden md:flex): Centered 3-Segment Search Pill + Adjacent '+' Button */}
-          <div className="hidden md:flex items-center justify-center gap-2 sm:gap-3.5 w-full">
+          <div className="flex items-center justify-center gap-2.5 w-full">
             <div
-              className="w-full rounded-full bg-white border border-slate-300/90 shadow-[0_3px_14px_rgba(15,23,42,0.05)] flex items-center max-w-[850px] min-h-[58px] sm:min-h-[66px] pl-4 sm:pl-7 pr-1.5 sm:pr-2.5 py-1.5"
+              data-testid="desktop-expanded-search"
+              className="w-full rounded-full bg-white border border-slate-300/90 shadow-[0_2px_10px_rgba(15,23,42,0.05)] flex items-center max-w-[820px] h-[58px] pl-6 pr-2 py-1"
             >
             {/* Segment 1: Where */}
             <div
               data-testid="search-where-segment"
               onClick={() => openDesktopSearchPopover('where')}
-              className={`flex-1 min-w-0 py-1.5 sm:py-2 px-3 sm:px-4 rounded-full flex items-center justify-between gap-1 cursor-pointer transition-all ${
+              className={`flex-1 min-w-0 py-1.5 px-3.5 rounded-full flex items-center justify-between gap-1 cursor-pointer transition-colors ${
                 activePopover === 'where'
-                  ? 'bg-white shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-slate-200/90'
+                  ? 'bg-slate-100/80'
                   : 'hover:bg-slate-100/60'
               }`}
             >
               <div className="min-w-0 flex-1">
                 <label
                   htmlFor="qaaga-where-input"
-                  className={`block font-bold text-slate-950 leading-tight cursor-pointer transition-all ${
-                    shouldCollapse ? 'text-[11px]' : 'text-[12px]'
-                  }`}
+                  className="block text-[12px] font-bold text-slate-950 leading-tight cursor-pointer"
                 >
                   Where
                 </label>
@@ -1116,12 +1108,8 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                       handleExecuteSearch();
                     }
                   }}
-                  placeholder="Where are you going?"
-                  className={`w-full bg-transparent text-slate-800 placeholder:text-slate-400 focus:outline-none truncate transition-all ${
-                    shouldCollapse
-                      ? 'text-[12px] sm:text-[13px] mt-0'
-                      : 'text-[12.5px] sm:text-[14px] mt-0.5'
-                  }`}
+                  placeholder="Search destination"
+                  className="w-full bg-transparent text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none truncate mt-0.5"
                 />
               </div>
               {whereQuery && (
@@ -1139,11 +1127,11 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
               )}
             </div>
 
-            {/* Crisp Divider 1: Fades out when adjacent segment is active */}
+            {/* Crisp Dark Divider 1 */}
             <div
-              className={`w-[1px] bg-slate-300 mx-1 shrink-0 transition-opacity ${
-                activePopover === 'where' || activePopover === 'when' ? 'opacity-0' : 'opacity-100'
-              } ${shouldCollapse ? 'h-4 sm:h-5' : 'h-6 sm:h-7'}`}
+              className={`w-[1.5px] h-7 bg-slate-800 mx-1 shrink-0 transition-opacity ${
+                activePopover === 'where' || activePopover === 'when' ? 'opacity-20' : 'opacity-100'
+              }`}
               aria-hidden="true"
             />
 
@@ -1152,25 +1140,17 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
               type="button"
               data-testid="search-when-segment"
               onClick={() => openDesktopSearchPopover('when')}
-              className={`w-[28%] sm:w-[32%] min-w-0 text-left py-1.5 sm:py-2 px-3 sm:px-4 rounded-full transition-all cursor-pointer ${
+              className={`w-[29%] min-w-0 text-left py-1.5 px-3.5 rounded-full transition-colors cursor-pointer ${
                 activePopover === 'when'
-                  ? 'bg-white shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-slate-200/90'
+                  ? 'bg-slate-100/80'
                   : 'hover:bg-slate-100/60'
               }`}
             >
-              <span
-                className={`block font-bold text-slate-950 leading-tight transition-all ${
-                  shouldCollapse ? 'text-[11px]' : 'text-[12px]'
-                }`}
-              >
+              <span className="block text-[12px] font-bold text-slate-950 leading-tight">
                 When
               </span>
               <span
-                className={`block leading-tight truncate transition-all ${
-                  shouldCollapse
-                    ? 'text-[12px] sm:text-[13px] mt-0'
-                    : 'text-[12.5px] sm:text-[14px] mt-0.5'
-                } ${
+                className={`block text-[13px] leading-tight truncate mt-0.5 ${
                   selectedDates.display ? 'text-slate-900 font-medium' : 'text-slate-400'
                 }`}
               >
@@ -1178,11 +1158,11 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
               </span>
             </button>
 
-            {/* Crisp Divider 2: Fades out when adjacent segment is active */}
+            {/* Crisp Dark Divider 2 */}
             <div
-              className={`w-[1px] bg-slate-300 mx-1 shrink-0 transition-opacity ${
-                activePopover === 'when' || activePopover === 'who' ? 'opacity-0' : 'opacity-100'
-              } ${shouldCollapse ? 'h-4 sm:h-5' : 'h-6 sm:h-7'}`}
+              className={`w-[1.5px] h-7 bg-slate-800 mx-1 shrink-0 transition-opacity ${
+                activePopover === 'when' || activePopover === 'who' ? 'opacity-20' : 'opacity-100'
+              }`}
               aria-hidden="true"
             />
 
@@ -1191,25 +1171,17 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
               type="button"
               data-testid="search-who-segment"
               onClick={() => openDesktopSearchPopover('who')}
-              className={`w-[24%] sm:w-[26%] min-w-0 text-left py-1.5 sm:py-2 px-3 sm:px-4 rounded-full transition-all cursor-pointer ${
+              className={`w-[25%] min-w-0 text-left py-1.5 px-3.5 rounded-full transition-colors cursor-pointer ${
                 activePopover === 'who'
-                  ? 'bg-white shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-slate-200/90'
+                  ? 'bg-slate-100/80'
                   : 'hover:bg-slate-100/60'
               }`}
             >
-              <span
-                className={`block font-bold text-slate-950 leading-tight transition-all ${
-                  shouldCollapse ? 'text-[11px]' : 'text-[12px]'
-                }`}
-              >
+              <span className="block text-[12px] font-bold text-slate-950 leading-tight">
                 Who
               </span>
               <span
-                className={`block leading-tight truncate tabular-nums transition-all ${
-                  shouldCollapse
-                    ? 'text-[12px] sm:text-[13px] mt-0'
-                    : 'text-[12.5px] sm:text-[14px] mt-0.5'
-                } ${
+                className={`block text-[13px] leading-tight truncate tabular-nums mt-0.5 ${
                   guestSummaryText ? 'text-slate-900 font-medium' : 'text-slate-400'
                 }`}
               >
@@ -1217,47 +1189,30 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
               </span>
             </button>
 
-            {/* Custom Search Button with exact linear gradient, hover radial-gradient, and border-radius: 32px */}
+            {/* Clean Circular Search Button */}
             <button
               type="button"
               aria-label="Search"
               onClick={handleExecuteSearch}
-              className={`search-button inline-flex items-center justify-center border-0 border-none text-white font-[600] tracking-normal cursor-pointer select-none shrink-0 transition-all duration-200 ease-out hover:scale-[1.02] active:scale-[0.98] ml-1 sm:ml-2 ${
-                activePopover
-                  ? 'py-[10px] sm:py-[14px] px-[16px] sm:px-[24px] gap-[8px]'
-                  : 'w-11 h-11 sm:w-12 sm:h-12 p-0'
-              }`}
+              className="w-10 h-10 rounded-full bg-[#FF2E5B] hover:bg-[#E61E4D] text-white inline-flex items-center justify-center cursor-pointer select-none shrink-0 transition-transform duration-200 ease-out hover:scale-105 active:scale-95 ml-1 shadow-[0_2px_8px_rgba(255,46,91,0.3)]"
             >
               <Search
-                size={activePopover ? 20 : 18}
+                size={18}
                 className="text-white shrink-0"
                 strokeWidth={2.5}
                 aria-hidden="true"
               />
-              {activePopover && (
-                <span className="leading-none text-white font-[600] text-[15px] sm:text-[16px] whitespace-nowrap animate-in fade-in zoom-in-95 duration-200">
-                  Search
-                </span>
-              )}
             </button>
           </div>
 
-          {/* Adjacent '+' Circle Button beside Search Button:
-              background: linear-gradient(90deg, #E91D58, #D90065), border-radius: 100px, white plus icon */}
+          {/* Adjacent White '+' Circle Button with Coral Plus Icon */}
           <button
             type="button"
             aria-label="Create new listing"
             onClick={onOpenHostModal}
-            style={{
-              background: 'linear-gradient(90deg, #E91D58, #D90065)',
-              color: '#FFFFFF',
-              borderRadius: '100px',
-            }}
-            className={`hidden md:flex border-0 border-none text-white items-center justify-center active:scale-95 transition-all shrink-0 cursor-pointer shadow-[0_4px_16px_rgba(233,29,88,0.32)] hover:brightness-90 hover:scale-105 hover:shadow-[0_6px_22px_rgba(233,29,88,0.42)] ${
-              shouldCollapse ? 'w-9 h-9 sm:w-10 sm:h-10' : 'w-11 h-11 sm:w-12 sm:h-12'
-            }`}
+            className="flex w-11 h-11 rounded-full bg-white border border-slate-300/90 hover:border-slate-400 items-center justify-center active:scale-95 transition-all shrink-0 cursor-pointer shadow-[0_2px_8px_rgba(15,23,42,0.06)] hover:scale-105"
           >
-            <Plus size={shouldCollapse ? 20 : 24} strokeWidth={2.6} className="text-white" />
+            <Plus size={20} strokeWidth={2.3} className="text-[#FF2E5B]" />
           </button>
         </div>
 
