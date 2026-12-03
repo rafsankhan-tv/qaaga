@@ -15,12 +15,13 @@ export async function generateMetadata(): Promise<Metadata> {
   const activeIcon = branding.faviconUrl || BLANK_TRANSPARENT_ICON;
 
   return {
-    title: 'QAAGA | Stays, Experiences & Services',
+    title: 'QAAGA Super Marketplace',
     description:
-      'Discover stays, experiences and local services with QAAGA.',
+      "qaaga.com is a verified furnished room, apartment & hospitality marketplace for stays, experiences, and local services.",
     openGraph: {
-      title: 'QAAGA | Stays, Experiences & Services',
-      description: 'Discover stays, experiences and local services with QAAGA.',
+      title: 'QAAGA Super Marketplace',
+      description:
+        "qaaga.com is a verified furnished room, apartment & hospitality marketplace for stays, experiences, and local services.",
       type: 'website',
     },
     icons: {
@@ -40,7 +41,12 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const initialBranding = await readServerBranding();
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const rawSupabaseUrl = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    ''
+  ).trim();
+  const supabaseUrl = rawSupabaseUrl.startsWith('https://') ? rawSupabaseUrl : '';
 
   return (
     <html lang="en">
@@ -51,12 +57,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         />
-        {supabaseUrl ? (
+        {supabaseUrl && (
           <>
             <link rel="preconnect" href={supabaseUrl} crossOrigin="anonymous" />
             <link rel="dns-prefetch" href={supabaseUrl} />
           </>
-        ) : null}
+        )}
       </head>
       <body className="antialiased bg-white text-slate-900 selection:bg-[#C72B62] selection:text-white">
         <FaviconHeadSync initialBranding={initialBranding} />

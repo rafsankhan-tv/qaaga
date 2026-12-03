@@ -1,66 +1,143 @@
 import { z } from 'zod';
 
+export const OtpSendSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address'),
+  role: z.enum(['customer', 'guest', 'host']).optional().default('customer'),
+  fullName: z.string().trim().max(80).optional(),
+});
+
+export const OtpVerifySchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address'),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6,8}$/, 'Verification code must be 6 to 8 digits'),
+  fullName: z.string().trim().max(80).optional(),
+  role: z.enum(['customer', 'guest', 'host']).optional().default('customer'),
+});
+
 export const ListingSchema = z.object({
-  id: z.string().min(1),
-  title: z.string().min(3, 'Title must be at least 3 characters').max(120),
-  area: z.string().min(2, 'Area is required'),
-  city: z.string().default('Dhaka'),
-  subType: z.string().default('Apartment'),
-  category: z.enum(['stay', 'experiences', 'services']),
-  twoNightPriceUsd: z.number().positive('Price must be greater than 0').max(10000),
-  rating: z.string().default('0'),
+  id: z.string().trim().min(1).max(120),
+  title: z.string().trim().min(3, 'Title must be at least 3 characters').max(140),
+  area: z.string().trim().min(2, 'Area is required').max(100),
+  city: z.string().trim().min(2).max(80).default('Kuala Lumpur'),
+  subType: z.string().trim().min(2).max(60).default('Apartment'),
+  propertyType: z
+    .enum(['Apartment', 'Studio', 'Private Room', 'Sky Condo', 'Villa', 'Suite', 'Penthouse'])
+    .optional(),
+  roomType: z.enum(['Entire place', 'Private room', 'Shared room']).optional().default('Entire place'),
+  category: z.enum(['stay', 'experiences', 'services']).default('stay'),
+  twoNightPriceUsd: z.number().positive('Price must be greater than 0').max(50000),
+  priceDaily: z.number().positive().max(25000).optional(),
+  priceWeekly: z.number().nonnegative().max(150000).optional(),
+  priceMonthly: z.number().nonnegative().max(500000).optional(),
+  rating: z.union([z.string(), z.number()]).optional().default('5.0'),
   reviewsCount: z.number().int().nonnegative().default(0),
   guestFavorite: z.boolean().default(false),
-  image: z.string().min(1, 'An image is required'),
-  gallery: z.array(z.string()).default([]),
+  image: z.string().trim().min(1, 'A primary image URL is required'),
+  gallery: z.array(z.string().trim().min(1)).default([]),
   maxGuests: z.number().int().min(1).max(30).default(2),
-  bedrooms: z.string().default('1 bedroom'),
-  hostName: z.string().min(2).default('Host'),
-  hostYears: z.number().int().nonnegative().default(0),
+  bedrooms: z.string().trim().min(1).max(40).default('1 bedroom'),
+  bathrooms: z.number().int().min(1).max(20).optional().default(1),
+  beds: z.number().int().min(1).max(30).optional().default(1),
+  hostName: z.string().trim().min(1).max(80).default('Host'),
+  hostEmail: z.string().trim().email().optional(),
+  hostYears: z.number().int().nonnegative().default(1),
   amenities: z.array(z.string()).default([]),
-  description: z.string().default(''),
+  facilities: z
+    .object({
+      wifi: z.boolean().default(true),
+      ac: z.boolean().default(true),
+      kitchen: z.boolean().default(true),
+      pool: z.boolean().default(false),
+      gym: z.boolean().default(false),
+      parking: z.boolean().default(false),
+    })
+    .optional(),
+  description: z.string().max(4000).default(''),
+  status: z.enum(['active', 'inactive', 'pending_approval', 'rejected']).optional().default('active'),
+});
+
+export const ListingUpdateSchema = ListingSchema.partial().extend({
+  id: z.string().trim().min(1),
 });
 
 export const BookingSchema = z.object({
-  id: z.string().min(1),
-  confirmationCode: z.string().min(4),
-  listingId: z.string().min(1),
-  guestEmail: z.string().email('Please enter a valid email address'),
-  guestName: z.string().min(1, 'Guest name is required'),
-  title: z.string().min(1),
-  area: z.string().min(1),
-  image: z.string().min(1),
-  checkInLabel: z.string().min(1),
-  nights: z.number().int().min(1).max(90),
+  id: z.string().trim().min(1).max(120),
+  confirmationCode: z.string().trim().min(4).max(40),
+  listingId: z.string().trim().min(1).max(120),
+  propertyId: z.string().trim().min(1).max(120).optional(),
+  guestEmail: z.string().trim().email('Please enter a valid email address'),
+  guestName: z.string().trim().min(1, 'Guest name is required').max(100),
+  title: z.string().trim().min(1).max(200),
+  area: z.string().trim().min(1).max(120),
+  image: z.string().trim().min(1),
+  checkIn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid check-in date format').optional(),
+  checkOut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid check-out date format').optional(),
+  checkInLabel: z.string().trim().min(1).max(120),
+  nights: z.number().int().min(1).max(365),
   guests: z.number().int().min(1).max(30),
   totalUsd: z.number().positive(),
-  hostName: z.string().min(1),
-  status: z.enum(['Pending', 'Confirmed', 'Accepted', 'Rejected', 'Upcoming', 'Completed', 'Cancelled']).default('Pending'),
+  hostEmail: z.string().trim().email().optional(),
+  hostName: z.string().trim().min(1).max(100),
+  specialRequests: z.string().max(1000).optional(),
+  status: z
+    .enum(['Pending', 'Confirmed', 'Accepted', 'Rejected', 'Cancelled', 'Completed'])
+    .default('Pending'),
+});
+
+export const BookingStatusUpdateSchema = z.object({
+  id: z.string().trim().min(1),
+  status: z.enum(['Pending', 'Confirmed', 'Accepted', 'Rejected', 'Cancelled', 'Completed']),
+  cancellationReason: z.string().max(500).optional(),
 });
 
 export const ReviewSchema = z.object({
-  listingId: z.string().min(1),
-  author: z.string().min(2, 'Author name must be at least 2 characters'),
+  listingId: z.string().trim().min(1),
+  author: z.string().trim().min(2, 'Author name must be at least 2 characters').max(80),
   rating: z.number().int().min(1).max(5),
-  comment: z.string().min(4, 'Comment must be at least 4 characters').max(1000),
+  comment: z.string().trim().min(4, 'Comment must be at least 4 characters').max(1000),
 });
 
 export const MessageSchema = z.object({
-  threadId: z.string().min(1),
+  threadId: z.string().trim().min(1).max(160),
   sender: z.enum(['host', 'guest', 'admin']),
-  text: z.string().min(1, 'Message cannot be empty').max(2000),
-  time: z.string().min(1),
+  text: z.string().trim().min(1, 'Message cannot be empty').max(2000),
+  time: z.string().trim().min(1).max(40),
+  hostName: z.string().trim().max(100).optional(),
+  hostEmail: z.string().trim().email().optional(),
+  listingTitle: z.string().trim().max(160).optional(),
+  listingImage: z.string().trim().optional(),
 });
 
+// Note: 'admin' is intentionally forbidden from self-service profile updates
 export const ProfileSchema = z.object({
-  fullName: z.string().min(2, 'Name must be at least 2 characters').max(60),
-  email: z.string().email('Please enter a valid email address'),
-  city: z.string().min(2).max(60).default('Dhaka'),
-  phone: z.string().trim().max(30).optional(),
-  avatarUrl: z.string().url().optional(),
-  bio: z.string().trim().max(500).optional(),
-  // Admin is never a self-service role; it must be granted in trusted server-side metadata.
-  role: z.enum(['guest', 'host']).default('guest'),
+  fullName: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
+  email: z.string().trim().email('Please enter a valid email address'),
+  city: z.string().trim().min(2).max(60).default('Kuala Lumpur'),
+  phone: z.string().trim().max(30).optional().or(z.literal('')),
+  bio: z.string().trim().max(600).optional().or(z.literal('')),
+  avatarUrl: z.string().trim().optional().or(z.literal('')),
+  emergencyContact: z.string().trim().max(120).optional().or(z.literal('')),
+  role: z.enum(['customer', 'guest', 'host']).default('customer'),
+});
+
+export const AdminUserUpdateSchema = z.object({
+  email: z.string().trim().email(),
+  role: z.enum(['customer', 'guest', 'host', 'admin']).optional(),
+  status: z.enum(['active', 'suspended', 'pending']).optional(),
+  verified: z.boolean().optional(),
+});
+
+export const BrandingUpdateSchema = z.object({
+  logoUrl: z.string().nullable().optional(),
+  faviconUrl: z.string().nullable().optional(),
+  altText: z.string().trim().min(1).max(80).optional(),
+  fallbackText: z.string().trim().max(40).optional(),
+  fallbackDomain: z.string().trim().max(30).optional(),
+  showTextWhenRemoved: z.boolean().optional(),
+  size: z.enum(['sm', 'md', 'lg', 'xl']).optional(),
+  blendMultiply: z.boolean().optional(),
 });
 
 export type ValidatedListing = z.infer<typeof ListingSchema>;

@@ -1,7 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { DEFAULT_BRANDING, DEFAULT_FAVICON_URL, DEFAULT_SITE_LOGO_URL, SiteBranding } from '@/data/listings';
-import { createPublicServerSupabase, requireAuthenticatedSupabase } from '@/lib/supabaseServer';
-import { sanitizeBranding } from '@/lib/brandingStorage.server';
+import {
+  DEFAULT_BRANDING,
+  DEFAULT_FAVICON_URL,
+  DEFAULT_SITE_LOGO_URL,
+  SiteBranding,
+} from '@/data/listings';
+import {
+  readServerBranding,
+  sanitizeBranding,
+  writeServerBranding,
+} from '@/lib/brandingStorage.server';
+import {
+  createServerAnonClient,
+  getServerSupabaseEnv,
+  requireAdminUser,
+} from '@/lib/supabaseAuth.server';
+import { BrandingUpdateSchema } from '@/lib/validations';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -12,141 +26,155 @@ const NO_STORE_HEADERS = {
   Expires: '0',
 };
 
-function mapBranding(row: any): SiteBranding {
-  return sanitizeBranding({
-    logoUrl: row.logo_url,
-    faviconUrl: row.favicon_url,
-    altText: row.alt_text,
-    fallbackText: row.fallback_text,
-    fallbackDomain: row.fallback_domain,
-    showTextWhenRemoved: row.show_text_when_removed,
-    size: row.size,
-    blendMultiply: row.blend_multiply,
-    revision: Number(row.revision) || 1,
-    updatedAt: row.updated_at,
-  });
-}
+async function readBrandingWithSupabaseSync(): Promise<SiteBranding> {
+  const local = await readServerBranding();
+  const env = getServerSupabaseEnv();
+  if (!env.configured) return local;
 
-async function loadBranding(supabase: NonNullable<ReturnType<typeof createPublicServerSupabase>>) {
-  const { data, error } = await supabase
-    .from('site_branding')
-    .select('*')
-    .eq('id', 'default_branding')
-    .maybeSingle();
+  const supabase = createServerAnonClient();
+  if (!supabase) return local;
 
-  if (error) {
-    // The table may not exist until the reviewed production migration is applied.
-    return { branding: { ...DEFAULT_BRANDING }, error };
+  try {
+    const { data, error } = await supabase
+      .from('site_branding')
+      .select('*')
+      .eq('id', 'default_branding')
+      .maybeSingle();
+
+    if (!error && data) {
+      const dbRevision = Number(data.revision) || 0;
+      if (dbRevision >= local.revision) {
+        return sanitizeBranding({
+          logoUrl: data.logo_url ?? null,
+          faviconUrl: data.favicon_url ?? null,
+          altText: data.alt_text || 'qaaga.com',
+          fallbackText: data.fallback_text || 'qaaga',
+          fallbackDomain: data.fallback_domain || '.com',
+          showTextWhenRemoved: data.show_text_when_removed ?? true,
+          size: data.size || 'md',
+          blendMultiply: Boolean(data.blend_multiply),
+          revision: dbRevision,
+          updatedAt: data.updated_at || new Date().toISOString(),
+        });
+      }
+    }
+  } catch {
+    // Fallback cleanly to local server file store
   }
-  return { branding: data ? mapBranding(data) : { ...DEFAULT_BRANDING }, error: null };
+
+  return local;
 }
 
-async function saveBranding(
-  supabase: NonNullable<ReturnType<typeof createPublicServerSupabase>>,
+async function persistBrandingToSupabase(
+  client: NonNullable<ReturnType<typeof createServerAnonClient>>,
   branding: SiteBranding
 ) {
-  const row = {
-    id: 'default_branding',
-    logo_url: branding.logoUrl,
-    favicon_url: branding.faviconUrl,
-    alt_text: branding.altText,
-    fallback_text: branding.fallbackText,
-    fallback_domain: branding.fallbackDomain,
-    show_text_when_removed: branding.showTextWhenRemoved,
-    size: branding.size,
-    blend_multiply: branding.blendMultiply,
-    revision: branding.revision,
-    updated_at: branding.updatedAt,
-  };
-
-  const { data, error } = await supabase
-    .from('site_branding')
-    .upsert(row, { onConflict: 'id' })
-    .select()
-    .single();
-
-  if (error || !data) throw new Error('Unable to save site branding to Supabase.');
-  return mapBranding(data);
-}
-
-async function requireAdmin(req: NextRequest) {
-  const auth = await requireAuthenticatedSupabase(req);
-  if (!auth.ok) return { ok: false as const, response: NextResponse.json({ error: auth.error }, { status: auth.status }) };
-  if (auth.user.app_metadata?.role !== 'admin') {
-    return { ok: false as const, response: NextResponse.json({ error: 'Administrator permission is required.' }, { status: 403 }) };
-  }
-  return { ok: true as const, supabase: auth.supabase };
+  await client.from('site_branding').upsert(
+    {
+      id: 'default_branding',
+      logo_url: branding.logoUrl,
+      favicon_url: branding.faviconUrl,
+      alt_text: branding.altText,
+      fallback_text: branding.fallbackText,
+      fallback_domain: branding.fallbackDomain,
+      show_text_when_removed: branding.showTextWhenRemoved,
+      size: branding.size,
+      blend_multiply: branding.blendMultiply,
+      revision: branding.revision,
+      updated_at: branding.updatedAt,
+    },
+    { onConflict: 'id' }
+  );
 }
 
 export async function GET() {
-  const supabase = createPublicServerSupabase();
-  if (!supabase) {
-    return NextResponse.json({ branding: { ...DEFAULT_BRANDING } }, { headers: NO_STORE_HEADERS });
-  }
-  const { branding } = await loadBranding(supabase);
+  const branding = await readBrandingWithSupabaseSync();
   return NextResponse.json({ branding }, { headers: NO_STORE_HEADERS });
 }
 
 export async function PUT(req: NextRequest) {
-  const auth = await requireAdmin(req);
+  const auth = await requireAdminUser(req);
   if (!auth.ok) return auth.response;
 
   try {
-    const body = (await req.json()) as Partial<SiteBranding>;
-    const { branding: current } = await loadBranding(auth.supabase);
-    const nextRevision =
-      typeof body.revision === 'number' && body.revision > current.revision
-        ? body.revision
-        : Math.max(Date.now(), current.revision + 1);
+    const body = await req.json().catch(() => null);
+    const validated = BrandingUpdateSchema.safeParse(body);
+    if (!validated.success) {
+      return NextResponse.json(
+        { error: 'Invalid branding payload', details: validated.error.format() },
+        { status: 422, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const current = await readBrandingWithSupabaseSync();
+    const payload = validated.data;
+    const nextRevision = Math.max(Date.now(), current.revision + 1);
 
     const merged = sanitizeBranding({
       ...current,
-      ...body,
-      logoUrl: body.logoUrl === null
-        ? null
-        : typeof body.logoUrl === 'string' ? body.logoUrl.trim() || null : current.logoUrl,
-      faviconUrl: body.faviconUrl === null
-        ? null
-        : typeof body.faviconUrl === 'string' ? body.faviconUrl.trim() || null : current.faviconUrl,
+      ...payload,
+      logoUrl:
+        payload.logoUrl === null
+          ? null
+          : typeof payload.logoUrl === 'string'
+          ? payload.logoUrl.trim() || null
+          : current.logoUrl,
+      faviconUrl:
+        payload.faviconUrl === null
+          ? null
+          : typeof payload.faviconUrl === 'string'
+          ? payload.faviconUrl.trim() || null
+          : current.faviconUrl,
       revision: nextRevision,
       updatedAt: new Date().toISOString(),
     });
 
-    const saved = await saveBranding(auth.supabase, merged);
+    const saved = await writeServerBranding(merged);
+    await persistBrandingToSupabase(auth.ctx.adminClient || auth.ctx.client, saved);
     return NextResponse.json({ branding: saved }, { headers: NO_STORE_HEADERS });
-  } catch {
-    return NextResponse.json({ error: 'Branding could not be saved.' }, { status: 502, headers: NO_STORE_HEADERS });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to update branding';
+    return NextResponse.json({ error: message }, { status: 400, headers: NO_STORE_HEADERS });
   }
 }
 
 export async function DELETE(req: NextRequest) {
-  const auth = await requireAdmin(req);
+  const auth = await requireAdminUser(req);
   if (!auth.ok) return auth.response;
 
-  try {
-    const reset = req.nextUrl.searchParams.get('reset') === 'true';
-    const target = req.nextUrl.searchParams.get('target');
-    const { branding: current } = await loadBranding(auth.supabase);
-    const nextRevision = Math.max(Date.now(), current.revision + 1);
-    let next: SiteBranding;
+  const reset = req.nextUrl.searchParams.get('reset') === 'true';
+  const target = req.nextUrl.searchParams.get('target');
+  const current = await readBrandingWithSupabaseSync();
+  const nextRevision = Math.max(Date.now(), current.revision + 1);
+  const db = auth.ctx.adminClient || auth.ctx.client;
 
-    if (target === 'favicon') {
-      next = { ...current, faviconUrl: reset ? DEFAULT_FAVICON_URL : null };
-    } else if (target === 'logo') {
-      next = { ...current, logoUrl: reset ? DEFAULT_SITE_LOGO_URL : null };
-    } else if (reset) {
-      next = { ...DEFAULT_BRANDING };
-    } else {
-      next = { ...current, logoUrl: null };
-    }
-
-    const saved = await saveBranding(auth.supabase, {
-      ...next,
+  if (target === 'favicon') {
+    const updatedFavicon = await writeServerBranding({
+      ...current,
+      faviconUrl: reset ? DEFAULT_FAVICON_URL : null,
       revision: nextRevision,
       updatedAt: new Date().toISOString(),
     });
-    return NextResponse.json({ branding: saved }, { headers: NO_STORE_HEADERS });
-  } catch {
-    return NextResponse.json({ error: 'Branding could not be updated.' }, { status: 502, headers: NO_STORE_HEADERS });
+    await persistBrandingToSupabase(db, updatedFavicon);
+    return NextResponse.json({ branding: updatedFavicon }, { headers: NO_STORE_HEADERS });
   }
+
+  if (target === 'logo') {
+    const updatedLogo = await writeServerBranding({
+      ...current,
+      logoUrl: reset ? DEFAULT_SITE_LOGO_URL : null,
+      revision: nextRevision,
+      updatedAt: new Date().toISOString(),
+    });
+    await persistBrandingToSupabase(db, updatedLogo);
+    return NextResponse.json({ branding: updatedLogo }, { headers: NO_STORE_HEADERS });
+  }
+
+  const nextState = reset
+    ? { ...DEFAULT_BRANDING, revision: nextRevision, updatedAt: new Date().toISOString() }
+    : { ...current, logoUrl: null, revision: nextRevision, updatedAt: new Date().toISOString() };
+
+  const saved = await writeServerBranding(nextState);
+  await persistBrandingToSupabase(db, saved);
+  return NextResponse.json({ branding: saved }, { headers: NO_STORE_HEADERS });
 }

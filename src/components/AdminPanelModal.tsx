@@ -40,9 +40,7 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { ListingImage } from './ListingCard';
 import {
-  getSupabase,
   getSupabaseConfig,
-  saveSupabaseConfig,
   testSupabaseConnection,
   SupabaseTestResult,
 } from '@/lib/supabaseClient';
@@ -52,6 +50,7 @@ import {
   getAllUsersFromDatabase,
   updateUserRoleInDatabase,
   uploadBrandingAssetToSupabase,
+  saveBrandingToSupabase,
 } from '@/lib/supabaseService';
 
 interface AdminPanelProps {
@@ -76,83 +75,10 @@ const SIZE_OPTIONS: { id: LogoSizePreset; label: string; hint: string }[] = [
   { id: 'xl', label: 'Extra Large', hint: '60–74px' },
 ];
 
-function readImageFileOptimized(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      if (file.type === 'image/svg+xml') {
-        resolve(dataUrl);
-        return;
-      }
-      const img = new Image();
-      img.onload = () => {
-        const maxWidth = 720;
-        const maxHeight = 260;
-        let targetW = img.naturalWidth || img.width;
-        let targetH = img.naturalHeight || img.height;
-        if (targetW > maxWidth || targetH > maxHeight) {
-          const ratio = Math.min(maxWidth / targetW, maxHeight / targetH);
-          targetW = Math.max(1, Math.round(targetW * ratio));
-          targetH = Math.max(1, Math.round(targetH * ratio));
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(dataUrl);
-          return;
-        }
-        ctx.clearRect(0, 0, targetW, targetH);
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-        resolve(canvas.toDataURL('image/png'));
-      };
-      img.onerror = () => resolve(dataUrl);
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function readFaviconFileSquare(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read favicon file'));
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      if (file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.ico')) {
-        resolve(dataUrl);
-        return;
-      }
-      const img = new Image();
-      img.onload = () => {
-        const size = 64;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(dataUrl);
-          return;
-        }
-        const w = img.naturalWidth || img.width || size;
-        const h = img.naturalHeight || img.height || size;
-        const scale = Math.min((size - 6) / w, (size - 6) / h);
-        const drawW = Math.round(w * scale);
-        const drawH = Math.round(h * scale);
-        const dx = Math.round((size - drawW) / 2);
-        const dy = Math.round((size - drawH) / 2);
-        ctx.clearRect(0, 0, size, size);
-        ctx.drawImage(img, dx, dy, drawW, drawH);
-        resolve(canvas.toDataURL('image/png'));
-      };
-      img.onerror = () => resolve(dataUrl);
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
-  });
+async function dataUrlToPngFile(dataUrl: string, filename: string): Promise<File> {
+  const response = await fetch(dataUrl);
+  const blob = await response.blob();
+  return new File([blob], filename, { type: blob.type || 'image/png' });
 }
 
 function processLogoCanvas(
@@ -259,7 +185,6 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
   standalone = false,
   onClose,
 }) => {
-  const [adminAccess, setAdminAccess] = useState<'checking' | 'authorized' | 'denied'>('checking');
   const [activeTab, setActiveTab] = useState<
     'overview' | 'users' | 'database' | 'branding' | 'listings' | 'bookings'
   >('overview');
@@ -304,62 +229,25 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
 
   useEffect(() => {
     let mounted = true;
-    const supabase = getSupabase();
+    setLoadingUsers(true);
+    setLoadingStats(true);
 
-    const verifyAdministrator = async () => {
-      if (!supabase) {
-        if (mounted) setAdminAccess('denied');
-        return;
-      }
-
-      const { data, error } = await supabase.auth.getUser();
-      const isAdmin = !error && data.user?.app_metadata?.role === 'admin';
-
-      if (!mounted) return;
-      if (!isAdmin) {
-        setAdminAccess('denied');
+    Promise.all([getAllUsersFromDatabase(), getAdminPlatformStats(), testSupabaseConnection()])
+      .then(([dbUsers, stats, conn]) => {
+        if (!mounted) return;
+        setUsers(dbUsers || []);
+        setPlatformStats(stats);
+        setTestResult(conn);
+      })
+      .finally(() => {
+        if (!mounted) return;
         setLoadingUsers(false);
         setLoadingStats(false);
-        return;
-      }
+      });
 
-      setAdminAccess('authorized');
-      setLoadingUsers(true);
-      setLoadingStats(true);
-
-      let dbUsers: GuestProfile[] = [];
-      let stats: AdminPlatformStats | null = null;
-      let conn: SupabaseTestResult | null = null;
-      try {
-        [dbUsers, stats, conn] = await Promise.all([
-          getAllUsersFromDatabase(),
-          getAdminPlatformStats(),
-          testSupabaseConnection(),
-        ]);
-      } catch {
-        // Preserve an empty state and show connection diagnostics in the admin tools.
-      }
-
-      if (!mounted) return;
-      setUsers(dbUsers);
-      setPlatformStats(stats);
-      setTestResult(conn);
-
-      const cfg = getSupabaseConfig();
-      setSupabaseUrl(cfg.url);
-      setSupabaseKey(cfg.key);
-      setLoadingUsers(false);
-      setLoadingStats(false);
-    };
-
-    verifyAdministrator().catch(() => {
-      if (!mounted) return;
-      setAdminAccess('denied');
-      setLoadingUsers(false);
-      setLoadingStats(false);
-    });
-
-
+    const cfg = getSupabaseConfig();
+    setSupabaseUrl(cfg.url);
+    setSupabaseKey(cfg.key);
 
     return () => {
       mounted = false;
@@ -381,23 +269,18 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
     flashBanner(res.message);
   };
 
-  const handleSaveSupabase = () => {
-    saveSupabaseConfig(supabaseUrl, supabaseKey);
-    flashBanner('Supabase credentials saved successfully');
-    handleTestSupabase();
-  };
-
   const handleChangeUserRole = async (
     email: string,
     nextRole: 'guest' | 'host' | 'admin'
   ) => {
-    if (nextRole === 'admin') {
-      flashBanner('Grant administrator privileges only through Supabase Auth app_metadata.');
-      return;
-    }
-    const saved = await updateUserRoleInDatabase(email, nextRole);
-    if (!saved) {
-      flashBanner('Role update failed. Check administrator permissions.');
+    const targetUser = users.find((u) => u.email === email);
+    const ok = await updateUserRoleInDatabase(
+      email,
+      nextRole,
+      (targetUser?.status as 'active' | 'suspended') || 'active'
+    );
+    if (!ok) {
+      flashBanner(`Failed to update role for ${email}. Check Supabase connection and admin permissions.`);
       return;
     }
     setUsers((prev) =>
@@ -409,9 +292,9 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
   const handleToggleUserStatus = async (email: string) => {
     const user = users.find((u) => u.email === email);
     const nextStatus = user?.status === 'suspended' ? 'active' : 'suspended';
-    const saved = await updateUserRoleInDatabase(email, user?.role || 'guest', nextStatus);
-    if (!saved) {
-      flashBanner(`User ${email} status could not be changed.`);
+    const ok = await updateUserRoleInDatabase(email, user?.role || 'guest', nextStatus);
+    if (!ok) {
+      flashBanner(`Failed to update status for ${email}. Check Supabase connection and admin permissions.`);
       return;
     }
     setUsers((prev) =>
@@ -440,17 +323,30 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
       return;
     }
     setIsProcessing(true);
-    setProcessingMessage('Uploading Logo to Supabase...');
+    setProcessingMessage('Uploading Logo to Supabase Storage...');
     try {
-      const uploaded = await uploadBrandingAssetToSupabase(file, 'logo');
-      if (!uploaded.url) throw new Error('Logo was not uploaded to Supabase Storage.');
-      await commitBrandingPatch(
-        { logoUrl: uploaded.url },
-        `Logo "${file.name}" uploaded and saved.`
+      const sbResult = await uploadBrandingAssetToSupabase(file);
+      if (!sbResult.url) {
+        flashBanner(
+          sbResult.error ||
+            'Supabase Storage upload failed. Ensure qaaga-branding bucket is provisioned and you are signed in as admin.'
+        );
+        return;
+      }
+
+      await commitBrandingPatch({ logoUrl: sbResult.url });
+      const synced = await saveBrandingToSupabase({
+        ...latestBrandingRef.current,
+        logoUrl: sbResult.url,
+      });
+
+      flashBanner(
+        synced
+          ? `Logo "${file.name}" uploaded to Supabase Storage & synced!`
+          : `Logo uploaded to Storage, but Supabase branding table sync failed.`
       );
-      flashBanner(`Logo "${file.name}" uploaded to private-authorized branding storage and saved.`);
     } catch {
-      flashBanner('Could not process that image file. Please try another file.');
+      flashBanner('Could not upload that image file to Supabase Storage.');
     } finally {
       setIsProcessing(false);
       setProcessingMessage(null);
@@ -462,28 +358,33 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
     const activeLogo = latestBrandingRef.current.logoUrl;
     if (!activeLogo) return;
     setIsProcessing(true);
-    setProcessingMessage('Processing & saving logo...');
+    setProcessingMessage('Processing & uploading logo to Supabase...');
     try {
       const editedDataUrl = await processLogoCanvas(activeLogo, mode);
-      const editedBlob = await (await fetch(editedDataUrl)).blob();
-      const editedFile = new File([editedBlob], 'qaaga-logo-edited.png', { type: 'image/png' });
-      const uploaded = await uploadBrandingAssetToSupabase(editedFile, 'logo');
-      await commitBrandingPatch(
-        {
-          logoUrl: uploaded.url,
-          blendMultiply:
-            mode === 'transparent-bg'
-              ? false
-              : latestBrandingRef.current.blendMultiply,
-        },
-        mode === 'trim'
-          ? 'Cropped excess logo whitespace and uploaded the new image'
-          : 'Removed the white background and uploaded the new image'
-      );
+      const editedFile = await dataUrlToPngFile(editedDataUrl, `logo-${mode}-${Date.now()}.png`);
+      const sbResult = await uploadBrandingAssetToSupabase(editedFile);
+      if (!sbResult.url) {
+        flashBanner(sbResult.error || 'Failed to upload edited logo to Supabase Storage.');
+        return;
+      }
+
+      const nextBlend =
+        mode === 'transparent-bg' ? false : latestBrandingRef.current.blendMultiply;
+      await commitBrandingPatch({
+        logoUrl: sbResult.url,
+        blendMultiply: nextBlend,
+      });
+      const synced = await saveBrandingToSupabase({
+        ...latestBrandingRef.current,
+        logoUrl: sbResult.url,
+        blendMultiply: nextBlend,
+      });
       flashBanner(
-        mode === 'trim'
-          ? 'Auto-cropped logo margins and saved to Supabase!'
-          : 'Converted white background to transparent PNG & saved to Supabase!'
+        synced
+          ? mode === 'trim'
+            ? 'Auto-cropped logo uploaded to Supabase & synced!'
+            : 'Transparent logo uploaded to Supabase & synced!'
+          : 'Logo uploaded to Storage, but site_branding table sync failed.'
       );
     } catch {
       flashBanner('Unable to edit remote image due to browser CORS restrictions.');
@@ -499,8 +400,16 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
     if (!trimmed) return;
     setIsProcessing(true);
     try {
-      await commitBrandingPatch({ logoUrl: trimmed }, 'Updated logo image URL');
-      flashBanner('Custom logo URL saved to Supabase permanently!');
+      await commitBrandingPatch({ logoUrl: trimmed });
+      const synced = await saveBrandingToSupabase({
+        ...latestBrandingRef.current,
+        logoUrl: trimmed,
+      });
+      flashBanner(
+        synced
+          ? 'Custom logo URL saved to Supabase!'
+          : 'Updated preview, but Supabase branding update failed.'
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -508,15 +417,21 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
 
   const handleSaveTextSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    await commitBrandingPatch(
-      {
-        altText: altText.trim() || 'qaaga.com',
-        fallbackText: fallbackText.trim() || 'qaaga',
-        fallbackDomain: fallbackDomain.trim(),
-      },
-      'Saved brand text & edit settings'
+    const patch = {
+      altText: altText.trim() || 'qaaga.com',
+      fallbackText: fallbackText.trim() || 'qaaga',
+      fallbackDomain: fallbackDomain.trim(),
+    };
+    await commitBrandingPatch(patch);
+    const synced = await saveBrandingToSupabase({
+      ...latestBrandingRef.current,
+      ...patch,
+    });
+    flashBanner(
+      synced
+        ? 'Brand settings saved to Supabase!'
+        : 'Updated locally, but Supabase branding update failed.'
     );
-    flashBanner('Brand settings saved to Supabase permanently!');
   };
 
   const handleFaviconFileUpload = async (file?: File | null) => {
@@ -528,22 +443,30 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
       return;
     }
     setIsProcessing(true);
-    setProcessingMessage('Uploading Favicon to Supabase...');
+    setProcessingMessage('Uploading Favicon to Supabase Storage...');
     try {
-      const squareDataUrl = await readFaviconFileSquare(file);
-      const squareBlob = await (await fetch(squareDataUrl)).blob();
-      const squareFile = new File([squareBlob], 'qaaga-favicon.png', { type: 'image/png' });
-      const uploaded = await uploadBrandingAssetToSupabase(squareFile, 'favicon');
+      const sbResult = await uploadBrandingAssetToSupabase(file);
+      if (!sbResult.url) {
+        flashBanner(
+          sbResult.error ||
+            'Supabase Storage upload failed. Ensure qaaga-branding bucket is provisioned.'
+        );
+        return;
+      }
 
-      await commitBrandingPatch(
-        { faviconUrl: uploaded.url },
-        `Favicon "${file.name}" uploaded and saved.`
+      await commitBrandingPatch({ faviconUrl: sbResult.url });
+      const synced = await saveBrandingToSupabase({
+        ...latestBrandingRef.current,
+        faviconUrl: sbResult.url,
+      });
+
+      flashBanner(
+        synced
+          ? `Favicon "${file.name}" uploaded to Supabase Storage & synced!`
+          : 'Favicon uploaded to Storage, but Supabase branding sync failed.'
       );
-
-
-      flashBanner(`Favicon "${file.name}" uploaded and saved.`);
     } catch {
-      flashBanner('Could not process that favicon file. Please try another image.');
+      flashBanner('Could not upload that favicon file.');
     } finally {
       setIsProcessing(false);
       setProcessingMessage(null);
@@ -557,8 +480,16 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
     if (!trimmed) return;
     setIsProcessing(true);
     try {
-      await commitBrandingPatch({ faviconUrl: trimmed }, 'Updated site favicon URL');
-      flashBanner('Custom favicon URL saved to Supabase permanently!');
+      await commitBrandingPatch({ faviconUrl: trimmed });
+      const synced = await saveBrandingToSupabase({
+        ...latestBrandingRef.current,
+        faviconUrl: trimmed,
+      });
+      flashBanner(
+        synced
+          ? 'Custom favicon URL saved to Supabase!'
+          : 'Updated preview, but Supabase branding sync failed.'
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -567,11 +498,12 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
   const handleRemoveFaviconClick = async () => {
     setIsProcessing(true);
     try {
-      await commitBrandingPatch(
-        { faviconUrl: null },
-        'Favicon removed permanently'
-      );
-      flashBanner('Favicon removed & synced to Supabase!');
+      await commitBrandingPatch({ faviconUrl: null });
+      const synced = await saveBrandingToSupabase({
+        ...latestBrandingRef.current,
+        faviconUrl: null,
+      });
+      flashBanner(synced ? 'Favicon removed & synced to Supabase!' : 'Favicon removed locally; Supabase sync failed.');
     } finally {
       setIsProcessing(false);
     }
@@ -580,11 +512,16 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
   const handleRestoreFaviconClick = async () => {
     setIsProcessing(true);
     try {
-      await commitBrandingPatch(
-        { faviconUrl: DEFAULT_FAVICON_URL },
-        'Restored official qaaga.com favicon'
+      await commitBrandingPatch({ faviconUrl: DEFAULT_FAVICON_URL });
+      const synced = await saveBrandingToSupabase({
+        ...latestBrandingRef.current,
+        faviconUrl: DEFAULT_FAVICON_URL,
+      });
+      flashBanner(
+        synced
+          ? 'Restored official qaaga.com favicon & synced to Supabase!'
+          : 'Restored preview locally; Supabase sync failed.'
       );
-      flashBanner('Restored official qaaga.com Q-pin favicon & synced to Supabase!');
     } finally {
       setIsProcessing(false);
     }
@@ -593,10 +530,10 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
   const panelCard = (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`bg-white border border-slate-200 w-full ${
+      className={`bg-white border border-slate-200 w-full min-w-0 overflow-hidden ${
         standalone
-          ? 'max-w-5xl mx-auto rounded-3xl shadow-sm my-6'
-          : 'max-w-4xl max-h-[92vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden'
+          ? 'max-w-5xl mx-auto rounded-3xl shadow-sm my-4 sm:my-6'
+          : 'max-w-4xl max-h-[92vh] rounded-3xl shadow-2xl flex flex-col'
       }`}
     >
       {/* Top Admin Header */}
@@ -872,25 +809,35 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
             </div>
 
             {/* Supabase Connection Status Card */}
-            <div className="p-5 rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-900 to-slate-950 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+            <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-900 to-slate-950 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                      testResult?.connected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                    }`}
+                  />
                   <h4 className="text-sm font-bold text-white">Supabase Cloud Database & Auth</h4>
-                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md font-semibold">
-                    Production Ready
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-md font-semibold border ${
+                      testResult?.connected
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                        : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                    }`}
+                  >
+                    {testResult?.connected ? 'Connected' : 'Not Connected'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-300 font-mono">
-                  Endpoint: {supabaseUrl || 'https://d7m4vohy66qcwyxlspmz.supabase.co'}
+                <p className="text-xs text-slate-300 font-mono truncate">
+                  Endpoint: {supabaseUrl || 'Not configured in environment'}
                 </p>
-                <p className="text-xs text-slate-400">
-                  Key: <span className="font-mono">{supabaseKey ? `${supabaseKey.slice(0, 20)}...` : 'Configured'}</span>
-                  {testResult && ` · ${testResult.message}`}
+                <p className="text-xs text-slate-400 break-words">
+                  Key: <span className="font-mono">{supabaseKey ? `${supabaseKey.slice(0, 14)}...` : 'Missing'}</span>
+                  {testResult?.message && ` · ${testResult.message}`}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
                 <button
                   type="button"
                   onClick={handleTestSupabase}
@@ -905,7 +852,7 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                   onClick={() => setActiveTab('database')}
                   className="px-3.5 py-2 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-xs font-semibold text-white cursor-pointer transition-colors shadow-sm"
                 >
-                  Configure Supabase
+                  Database Status
                 </button>
               </div>
             </div>
@@ -978,15 +925,15 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
               </div>
 
               {/* Filters */}
-              <div className="flex items-center gap-2">
-                <div className="relative">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 sm:flex-none min-w-0">
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     value={userSearch}
                     onChange={(e) => setUserSearch(e.target.value)}
                     placeholder="Search name or email..."
-                    className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-[#C72B62]"
+                    className="w-full sm:w-52 pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-[#C72B62]"
                   />
                 </div>
 
@@ -1072,7 +1019,7 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                             </div>
                           </td>
                           <td className="p-3.5 text-slate-600">
-                            <p className="font-medium text-slate-800">{u.city || 'Dhaka'}</p>
+                            <p className="font-medium text-slate-800">{u.city || 'Kuala Lumpur'}</p>
                             <p className="text-[11px] text-slate-400">{u.phone || 'No phone'}</p>
                           </td>
                           <td className="p-3.5">
@@ -1148,23 +1095,23 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
         {/* =============================================================== */}
         {activeTab === 'database' && (
           <div className="space-y-6">
-            <div className="p-5 rounded-2xl border border-slate-200 bg-white space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <div>
+            <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-white space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div className="min-w-0">
                   <h3 className="text-sm font-bold text-slate-900">
-                    Supabase Database & Authentication Configuration
+                    Supabase Database & Authentication Status
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Connect your Supabase project URL and API publishable key to persist listings, bookings, and OTP accounts.
+                    Configured securely via server & NEXT_PUBLIC environment variables.
                   </p>
                 </div>
                 {testResult?.connected ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200 shrink-0">
                     <CheckCircle2 size={14} /> Connected
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200">
-                    <Activity size={14} /> Ready to Connect
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200 shrink-0">
+                    <Activity size={14} /> Not Connected
                   </span>
                 )}
               </div>
@@ -1172,54 +1119,39 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
               <div className="space-y-3">
                 <div>
                   <label htmlFor="admin-supabase-url" className="block text-xs font-bold text-slate-800 mb-1">
-                    Supabase Project URL
+                    NEXT_PUBLIC_SUPABASE_URL
                   </label>
                   <input
                     id="admin-supabase-url"
-                    type="url"
-                    value={supabaseUrl}
-                    onChange={(e) => setSupabaseUrl(e.target.value)}
-                    placeholder="https://your-project.supabase.co"
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 font-mono text-xs focus:outline-none focus:border-[#C72B62]"
+                    type="text"
+                    readOnly
+                    value={supabaseUrl || 'Not configured in environment'}
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 font-mono text-xs text-slate-600"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Found in your Supabase Dashboard under Project Settings → API
-                  </p>
                 </div>
 
                 <div>
                   <label htmlFor="admin-supabase-key" className="block text-xs font-bold text-slate-800 mb-1">
-                    Supabase Publishable Key
+                    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
                   </label>
                   <input
                     id="admin-supabase-key"
                     type="text"
-                    value={supabaseKey}
-                    onChange={(e) => setSupabaseKey(e.target.value)}
-                    placeholder="sb_publishable_..."
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 font-mono text-xs focus:outline-none focus:border-[#C72B62]"
+                    readOnly
+                    value={supabaseKey ? `${supabaseKey.slice(0, 18)}...` : 'Not configured in environment'}
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 font-mono text-xs text-slate-600"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Safe to use on client-side. Protects all tables using Row Level Security (RLS).
-                  </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={handleSaveSupabase}
-                  className="px-4 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-semibold cursor-pointer shadow-sm transition-colors"
-                >
-                  Save & Connect Supabase
-                </button>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
                 <button
                   type="button"
                   onClick={handleTestSupabase}
                   disabled={isTesting}
-                  className="px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:border-slate-400 text-slate-700 text-xs font-semibold cursor-pointer transition-colors"
+                  className="px-4 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-semibold cursor-pointer shadow-sm transition-colors"
                 >
-                  {isTesting ? 'Testing connection...' : 'Test Connection'}
+                  {isTesting ? 'Testing connection...' : 'Ping Live Supabase'}
                 </button>
               </div>
 
@@ -1232,31 +1164,38 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                   }`}
                 >
                   <p className="font-bold">{testResult.message}</p>
-                  <p className="text-[11px] text-slate-600 mt-0.5">
-                    Target: <span className="font-mono">{testResult.url}</span> · Key: <span className="font-mono">{testResult.keyPrefix}</span>
+                  <p className="text-[11px] text-slate-600 mt-0.5 break-all">
+                    Target: <span className="font-mono">{testResult.url || 'Unconfigured'}</span> · Key:{' '}
+                    <span className="font-mono">{testResult.keyPrefix}</span>
                   </p>
                 </div>
               )}
             </div>
 
             {/* Database Tables & Schema Overview */}
-            <div className="p-5 rounded-2xl border border-slate-200 bg-white space-y-3">
+            <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-white space-y-3">
               <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Integrated Supabase PostgreSQL Tables
+                Supabase PostgreSQL Tables
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {[
                   { name: 'profiles', records: `${platformStats?.totalUsers ?? users.length} profiles`, desc: 'User accounts, emails, roles, & avatar' },
-                  { name: 'listings', records: `${platformStats?.totalProperties ?? allListings.length} stays`, desc: 'Properties, amenities, images, & pricing' },
+                  { name: 'properties', records: `${platformStats?.totalProperties ?? allListings.length} stays`, desc: 'Properties, amenities, images, & pricing' },
                   { name: 'bookings', records: `${platformStats?.totalBookings ?? bookings.length} reservations`, desc: 'Guest dates, codes, & payment total' },
-                  { name: 'reviews', records: 'Live table', desc: 'Ratings, guest comments, & badges' },
-                  { name: 'threads', records: 'Live table', desc: 'Realtime messaging with hosts' },
-                  { name: 'site_branding', records: 'Active config', desc: 'Custom logos, alt text, & domain' },
+                  { name: 'reviews', records: testResult?.connected ? 'Connected' : 'Pending', desc: 'Ratings, guest comments, & badges' },
+                  { name: 'threads', records: testResult?.connected ? 'Connected' : 'Pending', desc: 'Realtime messaging with hosts' },
+                  { name: 'site_branding', records: testResult?.connected ? 'Connected' : 'Pending', desc: 'Custom logos, alt text, & domain' },
                 ].map((tbl) => (
                   <div key={tbl.name} className="p-3 rounded-xl border border-slate-100 bg-slate-50/70">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-bold text-slate-900">{tbl.name}</span>
-                      <span className="text-[10px] bg-emerald-100 text-emerald-700 font-semibold px-1.5 py-0.5 rounded">
+                      <span
+                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                          testResult?.connected
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-amber-100 text-amber-700'
+                        }`}
+                      >
                         {tbl.records}
                       </span>
                     </div>
@@ -1275,22 +1214,32 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
           <div className="space-y-6">
             {/* Supabase Cloud Status Header Bar */}
             <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-950 to-slate-900 border border-slate-800 text-white flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
-              <div className="flex items-start sm:items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 text-white flex items-center justify-center shrink-0">
                   <Database size={20} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-sm font-bold text-white">
                       Supabase Cloud Branding Engine
                     </h3>
-                    <span className="inline-flex items-center gap-1.5 text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      Supabase Storage &amp; Database Active
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded-md font-semibold border ${
+                        testResult?.connected
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                          : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          testResult?.connected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                        }`}
+                      />
+                      {testResult?.connected ? 'Supabase Storage & DB Connected' : 'Supabase Offline / Unconfigured'}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-300 mt-0.5">
-                    Logo and Favicon files uploaded here are saved directly to Supabase Storage (bucket <code className="text-emerald-300 font-mono text-[11px]">qaaga-branding</code>) and synced to the <code className="text-emerald-300 font-mono text-[11px]">site_branding</code> table.
+                  <p className="text-xs text-slate-300 mt-0.5 break-words">
+                    Logo and Favicon files uploaded here are saved directly to Supabase Storage (bucket <code className="text-emerald-300 font-mono text-[11px]">qaaga-branding</code>) and synced to <code className="text-emerald-300 font-mono text-[11px]">site_branding</code>.
                   </p>
                 </div>
               </div>
@@ -1301,7 +1250,7 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                   onClick={() => setActiveTab('database')}
                   className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white cursor-pointer transition-colors"
                 >
-                  View Supabase Config
+                  View Supabase Status
                 </button>
               </div>
             </div>
@@ -1311,16 +1260,22 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
               <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-slate-800">Live Header Logo Preview</span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  <span
+                    className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      testResult?.connected
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                    }`}
+                  >
                     <CheckCircle2 size={11} />
-                    Supabase Connected
+                    {testResult?.connected ? 'Supabase Connected' : 'Local Preview'}
                   </span>
                 </div>
                 <span className="text-slate-500 text-[11px]">
                   {branding.logoUrl
                     ? branding.logoUrl === DEFAULT_SITE_LOGO_URL
                       ? 'Active: Official qaaga.com Logo'
-                      : 'Active: Custom Logo in Supabase'
+                      : 'Active: Custom Logo'
                     : 'Logo Removed (No Image Active)'}
                 </span>
               </div>
@@ -1365,6 +1320,10 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                       disabled={isProcessing}
                       onClick={async () => {
                         await onRemoveLogo();
+                        await saveBrandingToSupabase({
+                          ...latestBrandingRef.current,
+                          logoUrl: null,
+                        });
                         flashBanner('Logo removed & synced to Supabase!');
                       }}
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-300 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
@@ -1380,6 +1339,10 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                       disabled={isProcessing}
                       onClick={async () => {
                         await onRestoreDefaultLogo();
+                        await saveBrandingToSupabase({
+                          ...latestBrandingRef.current,
+                          logoUrl: DEFAULT_SITE_LOGO_URL,
+                        });
                         flashBanner('Restored official qaaga.com logo & synced to Supabase!');
                       }}
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 hover:border-slate-900 bg-white text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
@@ -1480,14 +1443,14 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                     >
                       Or paste Direct Logo URL (Supabase CDN or External)
                     </label>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                       <input
                         id="admin-logo-url"
                         type="text"
                         value={urlInput}
                         onChange={(e) => setUrlInput(e.target.value)}
                         placeholder="https://... or /assets/..."
-                        className="flex-1 h-10 px-3 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-[#C72B62]"
+                        className="flex-1 min-w-0 h-10 px-3 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-[#C72B62]"
                       />
                       <button
                         type="submit"
@@ -1517,7 +1480,11 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                               { size: opt.id },
                               `Logo size set to ${opt.label}`
                             );
-                            }}
+                            await saveBrandingToSupabase({
+                              ...latestBrandingRef.current,
+                              size: opt.id,
+                            });
+                          }}
                           className={`py-2 px-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                             active
                               ? 'border-[#C72B62] bg-[#C72B62]/[0.07] text-[#C72B62]'
@@ -1549,7 +1516,11 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                       onChange={async (e) => {
                         const nextVal = e.target.checked;
                         await commitBrandingPatch({ blendMultiply: nextVal });
-                        }}
+                        await saveBrandingToSupabase({
+                          ...latestBrandingRef.current,
+                          blendMultiply: nextVal,
+                        });
+                      }}
                       className="w-4 h-4 accent-[#C72B62] cursor-pointer"
                     />
                   </div>
@@ -1570,7 +1541,11 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                       onChange={async (e) => {
                         const nextVal = e.target.checked;
                         await commitBrandingPatch({ showTextWhenRemoved: nextVal });
-                        }}
+                        await saveBrandingToSupabase({
+                          ...latestBrandingRef.current,
+                          showTextWhenRemoved: nextVal,
+                        });
+                      }}
                       className="w-4 h-4 accent-[#C72B62] cursor-pointer"
                     />
                   </div>
@@ -1584,7 +1559,7 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                   <p className="text-xs font-bold text-slate-900">
                     Brand Alt Text &amp; Fallback Wordmark
                   </p>
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                         Alt Text
@@ -1634,20 +1609,26 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
             {/* ============================================================= */}
             <div className="rounded-2xl border border-slate-200 overflow-hidden bg-white shadow-2xs">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-bold text-slate-900">
                     Site Favicon (Browser Tab Icon)
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  <span
+                    className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      testResult?.connected
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                    }`}
+                  >
                     <CheckCircle2 size={11} />
-                    Supabase Synced
+                    {testResult?.connected ? 'Supabase Synced' : 'Local Preview'}
                   </span>
                   <span className="text-slate-400 mx-1">·</span>
                   <span className="text-slate-500 text-[11px]">
                     {branding.faviconUrl
                       ? branding.faviconUrl === DEFAULT_FAVICON_URL
                         ? 'Active: Official qaaga.com Q-Pin Favicon'
-                        : 'Active: Custom Favicon in Supabase'
+                        : 'Active: Custom Favicon'
                       : 'Favicon Removed (No Browser Tab Icon)'}
                   </span>
                 </div>
@@ -1790,14 +1771,14 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                     )}
                   </div>
 
-                  <form onSubmit={handleApplyFaviconUrl} className="flex items-center gap-2">
+                  <form onSubmit={handleApplyFaviconUrl} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                     <input
                       type="text"
                       aria-label="Favicon image URL"
                       value={faviconUrlInput}
                       onChange={(e) => setFaviconUrlInput(e.target.value)}
                       placeholder="https://... or /assets/..."
-                      className="flex-1 h-10 px-3 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-[#C72B62]"
+                      className="flex-1 min-w-0 h-10 px-3 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-[#C72B62]"
                     />
                     <button
                       type="submit"
@@ -1933,35 +1914,9 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
     </div>
   );
 
-  if (adminAccess !== 'authorized') {
-    const message = adminAccess === 'checking'
-      ? 'Checking administrator access…'
-      : 'Administrator access is restricted. Sign in with an account explicitly granted the admin role in Supabase Auth app_metadata.';
-    const gateCard = (
-      <div className="w-full max-w-md rounded-3xl bg-white p-8 shadow-xl text-center">
-        <Shield className="mx-auto mb-4 h-10 w-10 text-slate-500" />
-        <h1 className="text-lg font-bold text-slate-900">QAAGA Administration</h1>
-        <p className="mt-2 text-sm text-slate-600">{message}</p>
-        {adminAccess === 'denied' && (
-          <a href="/login" className="mt-5 inline-flex rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white">
-            Sign in
-          </a>
-        )}
-        {onClose && (
-          <button type="button" onClick={onClose} className="mt-3 block w-full text-sm text-slate-500">
-            Close
-          </button>
-        )}
-      </div>
-    );
-    return standalone
-      ? <div className="min-h-screen bg-slate-50 px-4 py-6 flex items-center justify-center">{gateCard}</div>
-      : <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">{gateCard}</div>;
-  }
-
   if (standalone) {
     return (
-      <div className="min-h-screen bg-slate-50 px-4 py-6">
+      <div className="min-h-screen bg-slate-50 px-3 sm:px-4 py-4 sm:py-6 overflow-x-hidden">
         {panelCard}
       </div>
     );

@@ -36,7 +36,7 @@ import { BrandLogo } from './BrandLogo';
 export interface UserProfileModalProps {
   branding: SiteBranding;
   profile: GuestProfile;
-  onSave: (updated: GuestProfile) => Promise<void>;
+  onSave: (updated: GuestProfile) => void;
   onLogout?: () => void;
   onClose: () => void;
   customListings?: QaagaListing[];
@@ -62,17 +62,18 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
   const [showWrittenReviews, setShowWrittenReviews] = useState<boolean>(false);
   const [isEditing, setIsEditing] = useState<boolean>(false);
-  const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const [saveError, setSaveError] = useState('');
 
   // Form edit states
   const [formName, setFormName] = useState(profile.fullName);
-  const [formEmail] = useState(profile.email);
-  const [formCity, setFormCity] = useState(profile.city || 'Dhaka');
-  const [formPhone, setFormPhone] = useState(profile.phone || '');
-  const [formBio, setFormBio] = useState(profile.bio || '');
-  const [formRole, setFormRole] = useState<'guest' | 'host'>(
-    profile.role === 'host' ? 'host' : 'guest'
+  const [formEmail, setFormEmail] = useState(profile.email);
+  const [formCity, setFormCity] = useState(profile.city);
+  const [formPhone, setFormPhone] = useState(profile.phone || '+60 12-345 6789');
+  const [formBio, setFormBio] = useState(
+    profile.bio ||
+      'Travel enthusiast exploring Southeast Asia. Focused on design-forward apartments and skyline views in Kuala Lumpur.'
+  );
+  const [formRole, setFormRole] = useState<'customer' | 'guest' | 'host'>(
+    profile.role === 'host' ? 'host' : profile.role === 'customer' ? 'customer' : 'guest'
   );
   const [formAvatar, setFormAvatar] = useState(profile.avatarUrl || '');
 
@@ -84,31 +85,23 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
   ];
 
-  const handleSaveProfile = async (e?: React.FormEvent) => {
+  const handleSaveProfile = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!formName.trim() || !formEmail.trim() || isSavingProfile) return;
+    if (!formName.trim() || !formEmail.trim()) return;
 
-    setIsSavingProfile(true);
-    setSaveError('');
-    try {
-      await onSave({
-        fullName: formName.trim(),
-        email: formEmail.trim(),
-        city: formCity.trim() || 'Dhaka',
-        phone: formPhone.trim() || undefined,
-        role: formRole,
-        bio: formBio.trim() || undefined,
-        avatarUrl: formAvatar || undefined,
-        verified: Boolean(profile.verified),
-        joinedDate: profile.joinedDate,
-        status: profile.status,
-      });
-      setIsEditing(false);
-    } catch (error: any) {
-      setSaveError(error?.message || 'Your profile could not be saved. Please try again.');
-    } finally {
-      setIsSavingProfile(false);
-    }
+    onSave({
+      fullName: formName.trim(),
+      email: formEmail.trim(),
+      city: formCity.trim() || 'Kuala Lumpur',
+      phone: formPhone.trim() || undefined,
+      role: profile.role === 'admin' ? 'admin' : formRole,
+      bio: formBio.trim() || undefined,
+      avatarUrl: formAvatar || undefined,
+      verified: Boolean(profile.verified),
+      joinedDate: profile.joinedDate,
+      status: profile.status || 'active',
+    });
+    setIsEditing(false);
   };
 
   const initialLetter =
@@ -398,26 +391,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 </button>
 
                 {showWrittenReviews && (
-                  <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 text-sm space-y-3 animate-in fade-in duration-150">
-                    <p className="font-semibold text-slate-900">Your Guest Reviews (1)</p>
-                    <div className="bg-white p-4 rounded-xl border border-slate-200/70 shadow-2xs">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-slate-800 text-xs">
-                          Apartment in Bukit Bintang
-                        </span>
-                        <div className="flex items-center gap-1 text-amber-500 text-xs">
-                          <Star size={12} className="fill-amber-400" />
-                          <span className="font-bold text-slate-800">5.0</span>
-                        </div>
-                      </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        “Spotless residence with breathtaking Kuala Lumpur skyline views. Smart-lock
-                        check-in took under a minute and Wi-Fi was blazing fast.”
-                      </p>
-                      <span className="text-[10px] text-slate-400 mt-2 block">
-                        Written in November 2026
-                      </span>
-                    </div>
+                  <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 text-sm space-y-2 animate-in fade-in duration-150">
+                    <p className="font-semibold text-slate-900">Your Guest Reviews</p>
+                    <p className="text-xs text-slate-600">
+                      Reviews submitted for your completed stays in Supabase appear on each property&apos;s detail view.
+                    </p>
                   </div>
                 )}
               </div>
@@ -433,7 +411,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl text-xs text-slate-700 pt-2">
                   <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-100">
                     <MapPin size={15} className="text-[#C72B62]" />
-                    <span>Lives in: <strong className="text-slate-900">{profile.city || 'Dhaka'}</strong></span>
+                    <span>Lives in: <strong className="text-slate-900">{profile.city || 'Kuala Lumpur'}</strong></span>
                   </div>
                   <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-100">
                     <Mail size={15} className="text-[#C72B62]" />
@@ -491,9 +469,9 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     <input
                       type="email"
                       value={formEmail}
-                      readOnly
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-slate-600 text-sm cursor-not-allowed"
-                      placeholder="Verified sign-in email"
+                      onChange={(e) => setFormEmail(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-[#C72B62] focus:ring-2 focus:ring-[#C72B62]/20 text-sm"
+                      placeholder="user@qaaga.com"
                       required
                     />
                     <span className="absolute right-3 top-2.5 text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">
@@ -526,7 +504,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       value={formCity}
                       onChange={(e) => setFormCity(e.target.value)}
                       className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-[#C72B62] focus:ring-2 focus:ring-[#C72B62]/20 text-sm"
-                      placeholder="Dhaka"
+                      placeholder="Kuala Lumpur"
                     />
                   </div>
                 </div>
@@ -736,47 +714,16 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   Connections
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  Connect with travel companions, co-travelers, and hosts you have stayed with.
+                  Hosts and verified members you interact with on qaaga.com appear here once you complete bookings.
                 </p>
               </div>
 
-              <div className="space-y-3">
-                <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-700 text-sm">
-                      AH
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-900">Amirul Hakim</p>
-                      <p className="text-[11px] text-slate-500">Superhost in Bukit Bintang</p>
-                    </div>
-                  </div>
-                  <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">
-                    Connected
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-700 text-sm">
-                      SJ
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-900">Sarah Jenkins</p>
-                      <p className="text-[11px] text-slate-500">Co-traveler · Kuala Lumpur</p>
-                    </div>
-                  </div>
-                  <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full">
-                    Travel partner
-                  </span>
-                </div>
+              <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                No verified trip connections recorded yet.
               </div>
             </div>
           )}
 
-          {/* =============================================================== */}
-          {/* TAB 5: Reviews                                                  */}
-          {/* =============================================================== */}
           {activeTab === 'reviews' && (
             <div className="space-y-6 max-w-2xl animate-in fade-in duration-150">
               <div>
@@ -784,28 +731,12 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   Reviews & Feedback
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  Reviews you have written for hosts and feedback left by hosts about you.
+                  Reviews submitted from your account are stored in Supabase.
                 </p>
               </div>
 
-              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-900">
-                    Apartment in Bukit Bintang
-                  </span>
-                  <div className="flex items-center gap-1 text-amber-500 text-xs">
-                    <Star size={13} className="fill-amber-400" />
-                    <span className="font-bold text-slate-800">5.0</span>
-                  </div>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  “Spotless residence with breathtaking Kuala Lumpur skyline views. Smart-lock
-                  check-in took under a minute and Wi-Fi was blazing fast.”
-                </p>
-                <div className="text-[11px] text-slate-400 pt-1 flex items-center justify-between">
-                  <span>Reviewed by {profile.fullName}</span>
-                  <span>Nov 2026</span>
-                </div>
+              <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                No personal review history loaded in this view. Open any booked listing to submit or view verified reviews.
               </div>
             </div>
           )}
@@ -908,7 +839,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               />
             </div>
 
-            {saveError && <p role="alert" className="text-xs text-rose-600">{saveError}</p>}
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
@@ -919,11 +849,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => void handleSaveProfile()}
-                disabled={isSavingProfile}
-                className="px-5 py-2 rounded-xl bg-[#C72B62] text-white text-xs font-bold hover:bg-[#ad2253] cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                onClick={() => handleSaveProfile()}
+                className="px-5 py-2 rounded-xl bg-[#C72B62] text-white text-xs font-bold hover:bg-[#ad2253] cursor-pointer"
               >
-                {isSavingProfile ? 'Saving…' : 'Save Profile'}
+                Save Profile
               </button>
             </div>
           </div>

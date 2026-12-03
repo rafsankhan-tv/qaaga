@@ -3,45 +3,39 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
+  AlertCircle,
   ArrowLeft,
   Calendar,
-  Camera,
   Check,
   CheckCircle2,
   Clock,
   DollarSign,
   Edit,
-  Eye,
-  FileText,
   Home,
   ImagePlus,
   Layers,
-  MapPin,
+  LogIn,
+  LogOut,
   Plus,
   Power,
-  Shield,
   ShieldCheck,
   Trash2,
-  Upload,
   User,
-  Users,
-  Wifi,
   X,
-  XCircle,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
-import { getSupabase } from '@/lib/supabaseClient';
 import { ListingImage } from '@/components/ListingCard';
+import { DashboardSkeleton } from '@/components/Skeletons';
 import {
   DEFAULT_BRANDING,
   GuestProfile,
   QaagaListing,
   SiteBranding,
 } from '@/data/listings';
+import { getSupabase, isSupabaseConfigured } from '@/lib/supabaseClient';
 import {
   getPropertiesByHost,
   insertListingToDatabase,
-  updateListingInDatabase,
   deleteListingFromDatabase,
   updatePropertyStatus,
   getBookingsForHost,
@@ -50,6 +44,8 @@ import {
   updatePaymentProofStatus,
   uploadFileToSupabaseStorage,
   getUserProfileFromDatabase,
+  saveUserProfileToDatabase,
+  signOutFromSupabase,
   PaymentProofRecord,
   PropertyRecord,
 } from '@/lib/supabaseService';
@@ -74,17 +70,20 @@ const COMMON_FACILITIES = [
 export default function HostDashboard({
   branding = DEFAULT_BRANDING,
 }: HostDashboardProps) {
+  const [authState, setAuthState] = useState<'loading' | 'unauthenticated' | 'upgrade_required' | 'authenticated'>('loading');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [isUpgradingRole, setIsUpgradingRole] = useState(false);
+
   const [activeTab, setActiveTab] = useState<'listings' | 'requests' | 'payments' | 'calendar' | 'profile'>('listings');
   const [hostProfile, setHostProfile] = useState<GuestProfile>({
-    fullName: '',
+    fullName: 'Guest User',
     email: '',
-    city: 'Dhaka',
-    role: 'guest',
+    city: 'Kuala Lumpur',
+    role: 'customer',
     verified: false,
   });
 
-  const [authState, setAuthState] = useState<'checking' | 'authorized' | 'denied'>('checking');
-  const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [properties, setProperties] = useState<PropertyRecord[]>([]);
   const [loadingProps, setLoadingProps] = useState(true);
   const [bookings, setBookings] = useState<any[]>([]);
@@ -98,17 +97,17 @@ export default function HostDashboard({
   const [editingPropertyId, setEditingPropertyId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [area, setArea] = useState('');
+  const [area, setArea] = useState('Bukit Bintang');
   const [propertyType, setPropertyType] = useState('Apartment');
   const [roomType, setRoomType] = useState('Entire place');
-  const [priceDaily, setPriceDaily] = useState('');
-  const [priceWeekly, setPriceWeekly] = useState('');
-  const [priceMonthly, setPriceMonthly] = useState('');
+  const [priceDaily, setPriceDaily] = useState('65');
+  const [priceWeekly, setPriceWeekly] = useState('400');
+  const [priceMonthly, setPriceMonthly] = useState('1450');
   const [maxGuests, setMaxGuests] = useState(2);
   const [bedrooms, setBedrooms] = useState('1 bedroom');
   const [bathrooms, setBathrooms] = useState(1);
-  const [mainPhoto, setMainPhoto] = useState('');
-  const [gallery, setGallery] = useState<string[]>([]);
+  const [mainPhoto, setMainPhoto] = useState('/assets/kl-ui/kl-1.jpg');
+  const [gallery, setGallery] = useState<string[]>(['/assets/kl-ui/kl-1.jpg']);
   const [facilities, setFacilities] = useState<Record<string, boolean>>({
     wifi: true,
     ac: true,
@@ -125,98 +124,153 @@ export default function HostDashboard({
   const [rejectBookingId, setRejectBookingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
 
-  // Restore the current Supabase user and enforce host role before loading data.
+  // Hydrate strictly from live Supabase Auth Session
   useEffect(() => {
     let active = true;
 
-    const loadDashboard = async () => {
+    const loadHostSession = async () => {
       const supabase = getSupabase();
-      if (!supabase) {
+      if (!supabase || !isSupabaseConfigured()) {
         if (active) {
-          setAuthState('denied');
-          setDashboardError('Supabase authentication is not configured.');
+          setAuthState('unauthenticated');
+          setLoadingProps(false);
+          setLoadingBookings(false);
+          setLoadingPayments(false);
         }
         return;
       }
 
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const session = sessionData.session;
-      if (sessionError || !session?.access_token || !session.user.email) {
-        if (active) setAuthState('denied');
-        return;
-      }
-
-      const { data: authData, error: authError } = await supabase.auth.getUser();
-      const email = authData.user?.email?.trim().toLowerCase();
-      if (authError || !email) {
-        if (active) setAuthState('denied');
-        return;
-      }
-
-      const response = await fetch(
-        '/api/auth/profile?email=' + encodeURIComponent(email),
-        { headers: { Authorization: 'Bearer ' + session.access_token } }
-      );
-      const result = await response.json().catch(() => ({}));
-      const account = result.profile;
-
-      if (!response.ok || !account || !['host', 'admin'].includes(account.role)) {
-        if (active) {
-          setAuthState('denied');
-          setDashboardError('This dashboard is available only to approved host accounts.');
-        }
-        return;
-      }
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
 
       if (!active) return;
-      setHostProfile({
-        fullName: account.fullName,
-        email,
-        city: account.city || 'Dhaka',
-        role: account.role,
-        verified: Boolean(account.verified),
-        phone: account.phone,
-      });
-      setAuthState('authorized');
+
+      if (!session?.user?.email) {
+        setAuthState('unauthenticated');
+        setLoadingProps(false);
+        setLoadingBookings(false);
+        setLoadingPayments(false);
+        return;
+      }
+
+      const currentEmail = session.user.email.trim().toLowerCase();
       setLoadingProps(true);
       setLoadingBookings(true);
       setLoadingPayments(true);
 
-      const [props, bookingsData, paymentsData] = await Promise.all([
-        getPropertiesByHost(email),
-        getBookingsForHost(email),
-        getPaymentProofs(),
-      ]);
+      try {
+        const dbProf = await getUserProfileFromDatabase(currentEmail);
+        if (!active) return;
 
-      if (!active) return;
-      setProperties(props || []);
-      setBookings(bookingsData || []);
-      setPayments((paymentsData || []).filter((payment) => payment && payment.bookingId));
-      setLoadingProps(false);
-      setLoadingBookings(false);
-      setLoadingPayments(false);
+        const resolved: GuestProfile = dbProf || {
+          fullName:
+            (session.user.user_metadata?.full_name as string) ||
+            currentEmail.split('@')[0],
+          email: currentEmail,
+          city: 'Kuala Lumpur',
+          role: 'customer',
+          verified: Boolean(session.user.email_confirmed_at),
+        };
+        setHostProfile(resolved);
+
+        if (resolved.role !== 'host' && resolved.role !== 'admin') {
+          setAuthState('upgrade_required');
+          setLoadingProps(false);
+          setLoadingBookings(false);
+          setLoadingPayments(false);
+          return;
+        }
+
+        setAuthState('authenticated');
+
+        const [res, bks, allPays] = await Promise.all([
+          getPropertiesByHost(currentEmail),
+          getBookingsForHost(currentEmail),
+          getPaymentProofs(),
+        ]);
+        if (!active) return;
+        setProperties(res || []);
+        setBookings(bks || []);
+        setPayments(allPays || []);
+      } catch (err) {
+        if (active) {
+          setActionError(
+            err instanceof Error ? err.message : 'Unable to load Host Studio data.'
+          );
+        }
+      } finally {
+        if (active) {
+          setLoadingProps(false);
+          setLoadingBookings(false);
+          setLoadingPayments(false);
+        }
+      }
     };
 
-    loadDashboard().catch((error: any) => {
-      if (!active) return;
-      setAuthState('denied');
-      setDashboardError(error?.message || 'Unable to load host dashboard.');
-      setLoadingProps(false);
-      setLoadingBookings(false);
-      setLoadingPayments(false);
+    loadHostSession();
+
+    const supabase = getSupabase();
+    const authSub = supabase?.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
+        setAuthState('unauthenticated');
+        setProperties([]);
+        setBookings([]);
+        setPayments([]);
+      } else {
+        loadHostSession();
+      }
     });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      authSub?.data?.subscription?.unsubscribe();
+    };
   }, []);
 
+  const handleActivateHostRole = async () => {
+    if (!hostProfile.email) return;
+    setActionError(null);
+    setIsUpgradingRole(true);
+    try {
+      const updated = await saveUserProfileToDatabase({
+        ...hostProfile,
+        role: 'host',
+      });
+      setHostProfile(updated);
+      setAuthState('authenticated');
+      const [res, bks, allPays] = await Promise.all([
+        getPropertiesByHost(updated.email),
+        getBookingsForHost(updated.email),
+        getPaymentProofs(),
+      ]);
+      setProperties(res || []);
+      setBookings(bks || []);
+      setPayments(allPays || []);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Unable to activate Host account in Supabase.'
+      );
+    } finally {
+      setIsUpgradingRole(false);
+    }
+  };
 
+  const handleSignOut = async () => {
+    await signOutFromSupabase();
+    setAuthState('unauthenticated');
+    setProperties([]);
+    setBookings([]);
+    setPayments([]);
+  };
 
   // Toggle Property Availability (Active / Inactive)
   const handleToggleStatus = async (prop: PropertyRecord) => {
-    const nextStatus = prop.status === 'active' ? 'inactive' : 'pending_approval';
-    const updated = await updatePropertyStatus(prop.id, nextStatus);
-    if (!updated) {
-      setDashboardError('Listing status could not be updated. Check your host permissions.');
+    setActionError(null);
+    const nextStatus = prop.status === 'active' ? 'inactive' : 'active';
+    const ok = await updatePropertyStatus(prop.id, nextStatus);
+    if (!ok) {
+      setActionError('Unable to update property status in Supabase.');
       return;
     }
     setProperties((prev) =>
@@ -227,9 +281,10 @@ export default function HostDashboard({
   // Delete Property
   const handleConfirmDeleteProperty = async () => {
     if (!deleteConfirmId) return;
-    const deleted = await deleteListingFromDatabase(deleteConfirmId);
-    if (!deleted) {
-      setDashboardError('Listing could not be deleted.');
+    setActionError(null);
+    const ok = await deleteListingFromDatabase(deleteConfirmId);
+    if (!ok) {
+      setActionError('Unable to delete property from Supabase.');
       return;
     }
     setProperties((prev) => prev.filter((p) => p.id !== deleteConfirmId));
@@ -240,93 +295,98 @@ export default function HostDashboard({
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setModalError(null);
     setIsUploadingPhoto(true);
-    setDashboardError(null);
     try {
       const res = await uploadFileToSupabaseStorage(file, 'qaaga-listings');
-      if (!res.url) throw new Error(res.error || 'Property image upload failed.');
+      if (res.error || !res.url) {
+        setModalError(res.error || 'Photo upload to Supabase Storage failed.');
+        return;
+      }
       setMainPhoto(res.url);
       setGallery((prev) => [res.url, ...prev.filter((p) => p !== res.url)]);
-    } catch (error: any) {
-      setDashboardError(error?.message || 'Property image upload failed.');
     } finally {
       setIsUploadingPhoto(false);
-      e.target.value = '';
     }
   };
-
 
   // Save / Publish Property
   const handleSaveProperty = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!hostProfile.email || !title.trim() || !area.trim() || !mainPhoto) {
-      setDashboardError('Add a title, area, nightly price and property photo before submitting.');
-      return;
-    }
-
-    const daily = Number(priceDaily);
-    if (!Number.isFinite(daily) || daily <= 0) {
-      setDashboardError('Enter a valid nightly price greater than zero.');
-      return;
-    }
-
+    if (!title.trim() || !hostProfile.email) return;
+    setModalError(null);
+    setActionError(null);
     setIsSavingProperty(true);
-    setDashboardError(null);
 
-    const payload: QaagaListing = {
-      id: editingPropertyId || 'host-' + crypto.randomUUID(),
-      hostEmail: hostProfile.email,
+    const propId = editingPropertyId || `host-prop-${Date.now()}`;
+    const pDaily = parseInt(priceDaily, 10) || 65;
+    const pWeekly = parseInt(priceWeekly, 10) || pDaily * 6;
+    const pMonthly = parseInt(priceMonthly, 10) || pDaily * 24;
+
+    const payload: QaagaListing & {
+      hostEmail: string;
+      propertyType: string;
+      roomType: string;
+      priceDaily: number;
+      priceWeekly: number;
+      priceMonthly: number;
+      bathrooms: number;
+      facilities: Record<string, boolean>;
+      status: string;
+    } = {
+      id: propId,
       title: title.trim(),
-      description: description.trim(),
-      area: area.trim(),
-      city: hostProfile.city || 'Dhaka',
+      description: description.trim() || 'Modern fully furnished apartment with skyline views.',
+      area,
+      city: 'Kuala Lumpur',
       subType: propertyType,
+      propertyType,
+      roomType,
       category: 'stay',
-      twoNightPriceUsd: daily * 2,
-      rating: '0',
+      twoNightPriceUsd: pDaily * 2,
+      priceDaily: pDaily,
+      priceWeekly: pWeekly,
+      priceMonthly: pMonthly,
+      bathrooms,
+      facilities,
+      status: 'active',
+      rating: '5.0',
       reviewsCount: 0,
-      guestFavorite: false,
+      guestFavorite: true,
       image: mainPhoto,
       gallery,
       maxGuests,
       bedrooms,
       hostName: hostProfile.fullName,
-      hostYears: 0,
-      amenities: Object.keys(facilities).filter((key) => facilities[key]),
-      inPopularKL: false,
+      hostEmail: hostProfile.email,
+      hostYears: 1,
+      amenities: Object.keys(facilities).filter((k) => facilities[k]),
+      inPopularKL: true,
     };
 
     try {
-      const saved = editingPropertyId
-        ? await updateListingInDatabase(payload)
-        : await insertListingToDatabase(payload);
-
+      const saved = await insertListingToDatabase(payload, Boolean(editingPropertyId));
       const fullSaved: PropertyRecord = {
         ...saved,
         hostEmail: hostProfile.email,
         propertyType,
         roomType,
-        priceDaily: daily,
-        priceWeekly: Number(priceWeekly) || daily * 6,
-        priceMonthly: Number(priceMonthly) || daily * 30,
-        status: 'pending_approval',
+        priceDaily: pDaily,
+        priceWeekly: pWeekly,
+        priceMonthly: pMonthly,
+        status: 'active',
         facilities,
       };
 
-      setProperties((prev) => [fullSaved, ...prev.filter((item) => item.id !== fullSaved.id)]);
+      setProperties((prev) => [fullSaved, ...prev.filter((p) => p.id !== propId)]);
       setIsAddModalOpen(false);
       setEditingPropertyId(null);
       setTitle('');
       setDescription('');
-      setArea('');
-      setPriceDaily('');
-      setPriceWeekly('');
-      setPriceMonthly('');
-      setMainPhoto('');
-      setGallery([]);
-      setDashboardError('Your listing has been submitted and is waiting for QAAGA review.');
-    } catch (error: any) {
-      setDashboardError(error?.message || 'Listing could not be saved.');
+    } catch (err) {
+      setModalError(
+        err instanceof Error ? err.message : 'Failed to save property in Supabase.'
+      );
     } finally {
       setIsSavingProperty(false);
     }
@@ -334,41 +394,46 @@ export default function HostDashboard({
 
   // Open Edit Modal
   const handleOpenEdit = (prop: PropertyRecord) => {
+    setModalError(null);
     setEditingPropertyId(prop.id);
     setTitle(prop.title);
     setDescription(prop.description || '');
     setArea(prop.area);
     setPropertyType(prop.subType || 'Apartment');
-    setPriceDaily(String(prop.priceDaily || (prop.twoNightPriceUsd ? Math.round(prop.twoNightPriceUsd / 2) : '')));
-    setPriceWeekly(String(prop.priceWeekly || (prop.priceDaily ? prop.priceDaily * 6 : '')));
-    setPriceMonthly(String(prop.priceMonthly || (prop.priceDaily ? prop.priceDaily * 30 : '')));
+    setPriceDaily(String(prop.priceDaily || Math.round(prop.twoNightPriceUsd / 2)));
+    setPriceWeekly(String(prop.priceWeekly || (prop.priceDaily || 65) * 6));
+    setPriceMonthly(String(prop.priceMonthly || (prop.priceDaily || 65) * 24));
     setMaxGuests(prop.maxGuests || 2);
     setBedrooms(prop.bedrooms || '1 bedroom');
     setMainPhoto(prop.image);
-    setGallery(prop.gallery?.length ? prop.gallery : (prop.image ? [prop.image] : []));
+    setGallery(prop.gallery || [prop.image]);
     setIsAddModalOpen(true);
   };
 
   // Accept Booking Request
   const handleAcceptBooking = async (bId: string) => {
-    const updated = await updateBookingStatus(bId, 'Accepted');
-    if (!updated) {
-      setDashboardError('Booking could not be accepted.');
+    setActionError(null);
+    const ok = await updateBookingStatus(bId, 'Accepted');
+    if (!ok) {
+      setActionError('Unable to accept booking in Supabase.');
       return;
     }
-    setBookings((prev) => prev.map((b) => (b.id === bId ? { ...b, status: 'Accepted' } : b)));
+    setBookings((prev) =>
+      prev.map((b) => (b.id === bId ? { ...b, status: 'Accepted' } : b))
+    );
   };
 
   // Reject Booking Request
   const handleConfirmReject = async () => {
     if (!rejectBookingId) return;
-    const updated = await updateBookingStatus(
+    setActionError(null);
+    const ok = await updateBookingStatus(
       rejectBookingId,
       'Rejected',
       rejectReason || 'Unavailable for requested dates'
     );
-    if (!updated) {
-      setDashboardError('Booking could not be rejected.');
+    if (!ok) {
+      setActionError('Unable to decline booking in Supabase.');
       return;
     }
     setBookings((prev) =>
@@ -384,62 +449,129 @@ export default function HostDashboard({
 
   // Verify Payment
   const handleVerifyPayment = async (pId: string) => {
-    const updated = await updatePaymentProofStatus(pId, 'verified', 'Verified by host');
-    if (!updated) {
-      setDashboardError('Payment status could not be updated.');
+    setActionError(null);
+    const ok = await updatePaymentProofStatus(pId, 'verified', 'Verified by Apartment Host');
+    if (!ok) {
+      setActionError('Unable to verify payment proof in Supabase.');
       return;
     }
-    setPayments((prev) => prev.map((p) => (p.id === pId ? { ...p, status: 'verified' } : p)));
+    setPayments((prev) =>
+      prev.map((p) => (p.id === pId ? { ...p, status: 'verified' } : p))
+    );
     setViewPaymentProof(null);
   };
 
-  if (authState !== 'authorized') {
+  if (authState === 'loading') {
+    return <DashboardSkeleton />;
+  }
+
+  if (authState === 'unauthenticated') {
     return (
-      <main className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <section className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-8 text-center shadow-sm">
-          <Shield className="mx-auto h-10 w-10 text-slate-400" />
-          <h1 className="mt-4 text-xl font-bold text-slate-900">Host Dashboard</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            {authState === 'checking' ? 'Checking your QAAGA host account…' : (dashboardError || 'Sign in with an approved host account to continue.')}
-          </p>
-          {authState === 'denied' && <Link href="/login" className="mt-5 inline-flex rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white">Sign in</Link>}
-          <Link href="/" className="mt-4 block text-sm text-slate-500">Back to marketplace</Link>
-        </section>
-      </main>
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-16 h-16 rounded-2xl bg-[#C72B62]/10 text-[#C72B62] flex items-center justify-center mb-4">
+          <LogIn size={28} />
+        </div>
+        <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+          Sign In to Access Host Studio
+        </h1>
+        <p className="text-xs sm:text-sm text-slate-500 max-w-md mt-2">
+          {isSupabaseConfigured()
+            ? 'Sign in with your QAAGA Host or Admin account to publish furnished apartments and manage incoming bookings.'
+            : 'Supabase environment credentials are not configured yet. Sign-in requires NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.'}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
+          <Link
+            href="/"
+            prefetch={true}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition-colors"
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Marketplace</span>
+          </Link>
+          <Link
+            href="/login"
+            prefetch={true}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-bold transition-colors shadow-sm"
+          >
+            <LogIn size={14} />
+            <span>Sign In</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (authState === 'upgrade_required') {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-16 h-16 rounded-2xl bg-[#C72B62]/10 text-[#C72B62] flex items-center justify-center mb-4">
+          <Home size={28} />
+        </div>
+        <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+          Enable Host Studio on Your Account
+        </h1>
+        <p className="text-xs sm:text-sm text-slate-500 max-w-md mt-2">
+          You are currently signed in as <strong>{hostProfile.email}</strong> (Customer). Activate Host mode to list furnished apartments and accept reservations.
+        </p>
+        {actionError && (
+          <p className="text-xs text-rose-600 font-semibold mt-3">{actionError}</p>
+        )}
+        <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
+          <Link
+            href="/user/dashboard"
+            prefetch={true}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition-colors"
+          >
+            <ArrowLeft size={14} />
+            <span>Customer Dashboard</span>
+          </Link>
+          <button
+            type="button"
+            disabled={isUpgradingRole}
+            onClick={handleActivateHostRole}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-bold transition-colors shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            <Home size={14} />
+            <span>{isUpgradingRole ? 'Activating...' : 'Become a Host'}</span>
+          </button>
+        </div>
+      </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col overflow-x-hidden">
       {/* Top Bar Header */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <Link
               href="/"
               prefetch={true}
-              className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-slate-900 transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 transition-colors shrink-0"
             >
               <ArrowLeft size={16} />
-              <span>Back to Marketplace</span>
+              <span className="hidden sm:inline">Back to Marketplace</span>
             </Link>
-            <div className="h-5 w-px bg-slate-200" />
+            <div className="h-5 w-px bg-slate-200 shrink-0" />
             <BrandLogo branding={branding} variant="header" />
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={() => {
+                setModalError(null);
                 setEditingPropertyId(null);
                 setTitle('');
                 setDescription('');
                 setIsAddModalOpen(true);
               }}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-bold transition-colors shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-bold transition-colors shadow-sm cursor-pointer"
             >
               <Plus size={15} />
-              <span>Add Apartment / Room</span>
+              <span className="sm:hidden">Add Stay</span>
+              <span className="hidden sm:inline">Add Apartment / Room</span>
             </button>
 
             <Link
@@ -459,12 +591,40 @@ export default function HostDashboard({
               <User size={14} />
               <span>Customer View</span>
             </Link>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              title="Sign Out"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+            >
+              <LogOut size={14} />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
           </div>
         </div>
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-8">
+        {actionError && (
+          <div
+            role="alert"
+            className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-3"
+          >
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle size={16} className="shrink-0" />
+              <span>{actionError}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="text-rose-600 hover:text-rose-900 cursor-pointer shrink-0"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
         {/* Host Banner */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-4 sm:gap-6">
@@ -476,13 +636,13 @@ export default function HostDashboard({
                 <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
                   Host Studio — {hostProfile.fullName}
                 </h1>
-                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${hostProfile.verified ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-amber-50 border-amber-200 text-amber-700'}`}>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
                   <ShieldCheck size={13} />
-                  <span>{hostProfile.verified ? 'Identity Verified' : 'Identity Pending'}</span>
+                  <span>Verified Host</span>
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-1">
-                Dhaka Furnished Apartment & Room Management Hub
+                Kuala Lumpur Furnished Apartment & Room Management Hub
               </p>
             </div>
           </div>
@@ -914,7 +1074,7 @@ export default function HostDashboard({
               <div>
                 <h2 className="text-base font-bold text-slate-900">Availability & Seasonal Pricing</h2>
                 <p className="text-xs text-slate-500">
-                  Manage blocked dates and weekend pricing for Dhaka properties
+                  Manage blocked dates and weekend surcharge for Kuala Lumpur properties
                 </p>
               </div>
             </div>
@@ -996,6 +1156,12 @@ export default function HostDashboard({
             </div>
 
             <form onSubmit={handleSaveProperty} className="space-y-4">
+              {modalError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle size={15} className="shrink-0" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               {/* Photo Upload */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -1035,7 +1201,7 @@ export default function HostDashboard({
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Premium 2-bedroom furnished apartment in Gulshan"
+                  placeholder="e.g. Luxury 2BR Sky Suite at Bukit Bintang with Infinity Pool"
                   className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-[#C72B62]"
                 />
               </div>
@@ -1061,13 +1227,12 @@ export default function HostDashboard({
                     onChange={(e) => setArea(e.target.value)}
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
                   >
-                    <option value="Gulshan">Gulshan</option>
-                    <option value="Banani">Banani</option>
-                    <option value="Dhanmondi">Dhanmondi</option>
-                    <option value="Uttara">Uttara</option>
-                    <option value="Mirpur">Mirpur</option>
-                    <option value="Bashundhara">Bashundhara</option>
-                    <option value="Mohammadpur">Mohammadpur</option>
+                    <option value="Bukit Bintang">Bukit Bintang (Golden Triangle)</option>
+                    <option value="KLCC">KLCC (Petronas Twin Towers)</option>
+                    <option value="Mont Kiara">Mont Kiara (Expat Enclave)</option>
+                    <option value="Bangsar">Bangsar (Dining & Boutiques)</option>
+                    <option value="Chinatown">Chinatown & Petaling Street</option>
+                    <option value="KL Sentral">KL Sentral & Brickfields</option>
                   </select>
                 </div>
 

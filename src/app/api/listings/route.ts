@@ -1,135 +1,373 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
-import { createPublicServerSupabase, requireAuthenticatedSupabase } from '@/lib/supabaseServer';
+import { QaagaListing } from '@/data/listings';
+import { ListingSchema, ListingUpdateSchema } from '@/lib/validations';
+import {
+  createServerAnonClient,
+  getServerSupabaseEnv,
+  requireAuthenticatedUser,
+} from '@/lib/supabaseAuth.server';
 
 export const dynamic = 'force-dynamic';
 
-const ListingInputSchema = z.object({
-  title: z.string().min(3).max(120),
-  description: z.string().max(5000).optional().default(''),
-  area: z.string().min(2).max(120),
-  city: z.string().min(2).max(80).default('Dhaka'),
-  propertyType: z.enum(['Apartment', 'Studio', 'Private Room', 'Sky Condo', 'Villa', 'Suite', 'Penthouse']).default('Apartment'),
-  category: z.enum(['stay', 'experiences', 'services']).default('stay'),
-  pricePerNight: z.number().positive().max(100000),
-  maxGuests: z.number().int().min(1).max(30).default(2),
-  bedrooms: z.string().max(80).default('1 bedroom'),
-  image: z.string().url(),
-  gallery: z.array(z.string().url()).max(20).default([]),
-  amenities: z.array(z.string().max(80)).max(50).default([]),
-});
+function mapListingRow(row: Record<string, unknown>): QaagaListing {
+  const image = typeof row.image === 'string' && row.image ? row.image : '/assets/kl-ui/kl-1.jpg';
+  const rawGallery = Array.isArray(row.gallery)
+    ? row.gallery.filter((x): x is string => typeof x === 'string' && x.length > 0)
+    : [];
 
-function mapProperty(row: any) {
   return {
     id: String(row.id),
-        title: row.title,
-    area: row.area,
-    city: row.city || 'Dhaka',
-    subType: row.property_type || 'Apartment',
-    category: row.category || 'stay',
-    twoNightPriceUsd: Number(row.two_night_price_usd || 0),
-    rating: String(row.rating || 0),
-    reviewsCount: Number(row.reviews_count || 0),
-    guestFavorite: Boolean(row.guest_favorite),
-    image: row.image,
-    gallery: Array.isArray(row.gallery) ? row.gallery : [],
-    maxGuests: Number(row.max_guests || 2),
-    bedrooms: row.bedrooms || '1 bedroom',
-    hostName: row.host_name || 'Host',
-    hostYears: 0,
-    amenities: Array.isArray(row.amenities) ? row.amenities : [],
-    description: row.description || '',
-    inPopularKL: false,
-    status: row.status,
+    title: String(row.title || 'Untitled Listing'),
+    area: String(row.area || 'Kuala Lumpur'),
+    city: String(row.city || 'Kuala Lumpur'),
+    subType: String(row.sub_type || row.property_type || 'Apartment'),
+    category: (row.category as QaagaListing['category']) || 'stay',
+    twoNightPriceUsd:
+      Number(row.two_night_price_usd) ||
+      (Number(row.price_daily) ? Number(row.price_daily) * 2 : 120),
+    rating: String(row.rating ?? '5.0'),
+    reviewsCount: Number(row.reviews_count) || 0,
+    guestFavorite: Boolean(row.guest_favorite ?? row.is_featured),
+    image,
+    gallery: rawGallery.length > 0 ? rawGallery : [image],
+    maxGuests: Number(row.max_guests) || 2,
+    bedrooms: String(row.bedrooms || '1 bedroom'),
+    hostName: String(row.host_name || 'Host'),
+    hostEmail: typeof row.host_email === 'string' ? row.host_email : undefined,
+    hostYears: Number(row.host_years) || 1,
+    amenities: Array.isArray(row.amenities)
+      ? row.amenities.filter((x): x is string => typeof x === 'string')
+      : [],
+    description: String(row.description || ''),
+    inPopularKL: Boolean(row.in_popular_kl),
+    status: typeof row.status === 'string' ? row.status : 'active',
   };
 }
 
 export async function GET(req: NextRequest) {
-  const supabase = createPublicServerSupabase();
-  if (!supabase) {
-    return NextResponse.json({ listings: [], total: 0, status: 'error', error: 'Supabase is not configured.' }, { status: 503 });
+  const env = getServerSupabaseEnv();
+  if (!env.configured) {
+    return NextResponse.json(
+      {
+        listings: [],
+        total: 0,
+        status: 'error',
+        error: 'Supabase is not configured. Set SUPABASE_URL/NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.',
+      },
+      { status: 503 }
+    );
   }
 
   const { searchParams } = new URL(req.url);
   const category = searchParams.get('category');
-  const query = searchParams.get('q')?.trim().toLowerCase();
+  const q = searchParams.get('q')?.toLowerCase().trim();
   const sort = searchParams.get('sort');
+  const hostEmail = searchParams.get('hostEmail')?.toLowerCase().trim();
+  const includeAll = searchParams.get('includeAll') === 'true';
 
-  const { data, error } = await supabase
-    .from('public_properties')
-    .select('*')
-    .eq('status', 'active')
-    .order('created_at', { ascending: false });
+  let client = createServerAnonClient();
+  let canViewAll = false;
 
-  if (error) {
-    return NextResponse.json({ listings: [], total: 0, status: 'error', error: 'Unable to load published listings.' }, { status: 502 });
+  if (includeAll || hostEmail) {
+    const auth = await requireAuthenticatedUser(req);
+    if (auth.ok) {
+      client = auth.ctx.adminClient || auth.ctx.client;
+      canViewAll = auth.ctx.isAdmin || Boolean(hostEmail && hostEmail === auth.ctx.email);
+    } else if (includeAll) {
+      return auth.response;
+    }
   }
 
-  let listings = (data || []).map(mapProperty);
-  if (category && category !== 'all') listings = listings.filter((item) => item.category === category);
-  if (query) listings = listings.filter((item) =>
-    item.title.toLowerCase().includes(query) ||
-    item.area.toLowerCase().includes(query) ||
-    item.city.toLowerCase().includes(query)
-  );
-  if (sort === 'price-asc') listings.sort((a, b) => a.twoNightPriceUsd - b.twoNightPriceUsd);
-  if (sort === 'price-desc') listings.sort((a, b) => b.twoNightPriceUsd - a.twoNightPriceUsd);
-  if (sort === 'rating') listings.sort((a, b) => Number(b.rating) - Number(a.rating));
+  if (!client) {
+    return NextResponse.json(
+      { listings: [], total: 0, status: 'error', error: 'Supabase client unavailable' },
+      { status: 503 }
+    );
+  }
 
-  return NextResponse.json(
-    { listings, total: listings.length, status: listings.length ? 'ok' : 'empty' },
-    { headers: { 'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=60' } }
-  );
+  try {
+    let query = client.from('properties').select('*').order('created_at', { ascending: false });
+
+    if (hostEmail) {
+      query = query.eq('host_email', hostEmail);
+      if (!canViewAll) {
+        query = query.eq('status', 'active');
+      }
+    } else if (!canViewAll) {
+      query = query.eq('status', 'active');
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return NextResponse.json(
+        { listings: [], total: 0, status: 'error', error: error.message },
+        { status: 503 }
+      );
+    }
+
+    let items = Array.isArray(data)
+      ? data.map((row) => mapListingRow(row as Record<string, unknown>))
+      : [];
+
+    if (category && category !== 'all') {
+      items = items.filter((item) => item.category === category);
+    }
+
+    if (q) {
+      items = items.filter(
+        (item) =>
+          item.title.toLowerCase().includes(q) ||
+          item.area.toLowerCase().includes(q) ||
+          item.city.toLowerCase().includes(q)
+      );
+    }
+
+    if (sort === 'price-asc') {
+      items.sort((a, b) => a.twoNightPriceUsd - b.twoNightPriceUsd);
+    } else if (sort === 'price-desc') {
+      items.sort((a, b) => b.twoNightPriceUsd - a.twoNightPriceUsd);
+    } else if (sort === 'rating') {
+      items.sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
+    }
+
+    return NextResponse.json(
+      { listings: items, total: items.length, status: items.length > 0 ? 'ok' : 'empty' },
+      {
+        headers: {
+          'Cache-Control': canViewAll
+            ? 'no-store'
+            : 'public, s-maxage=15, stale-while-revalidate=60',
+        },
+      }
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to load properties from Supabase';
+    return NextResponse.json(
+      { listings: [], total: 0, status: 'error', error: message },
+      { status: 503 }
+    );
+  }
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireAuthenticatedSupabase(req);
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const auth = await requireAuthenticatedUser(req);
+  if (!auth.ok) return auth.response;
 
-  const parsed = ListingInputSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid listing details.', details: parsed.error.flatten() }, { status: 400 });
-
-  const { data: profile } = await auth.supabase
-    .from('profiles')
-    .select('full_name,status')
-    .eq('email', auth.user.email!.toLowerCase())
-    .maybeSingle();
-
-  if (profile?.status === 'suspended') {
-    return NextResponse.json({ error: 'This account cannot publish listings.' }, { status: 403 });
+  if (auth.ctx.role !== 'host' && !auth.ctx.isAdmin) {
+    return NextResponse.json(
+      { error: 'Forbidden: Only hosts or admins can publish properties.' },
+      { status: 403 }
+    );
   }
 
-  const input = parsed.data;
-  const id = crypto.randomUUID();
-  const payload = {
-    id,
-    host_email: auth.user.email!.toLowerCase(),
-    host_name: profile?.full_name || auth.user.user_metadata?.full_name || auth.user.email!.split('@')[0],
-    title: input.title,
-    description: input.description,
-    property_type: input.propertyType,
-    room_type: input.propertyType === 'Private Room' ? 'Private room' : 'Entire place',
-    category: input.category,
-    city: input.city,
-    area: input.area,
-    two_night_price_usd: input.pricePerNight * 2,
-    price_daily: input.pricePerNight,
-    currency: 'USD',
-    max_guests: input.maxGuests,
-    bedrooms: input.bedrooms,
-    rating: 0,
-    reviews_count: 0,
-    guest_favorite: false,
-    in_popular_kl: false,
-    is_featured: false,
-    status: 'pending_approval',
-    image: input.image,
-    gallery: input.gallery.length ? input.gallery : [input.image],
-    amenities: input.amenities,
-  };
+  try {
+    const body = await req.json().catch(() => null);
+    const validated = ListingSchema.safeParse(body);
 
-  const { data, error } = await auth.supabase.from('properties').insert(payload).select().single();
-  if (error || !data) return NextResponse.json({ error: 'Listing could not be submitted.' }, { status: 502 });
+    if (!validated.success) {
+      return NextResponse.json(
+        { error: 'Validation failed', details: validated.error.format() },
+        { status: 422 }
+      );
+    }
 
-  return NextResponse.json({ success: true, listing: mapProperty(data) }, { status: 201 });
+    const listing = validated.data;
+    const ownerEmail =
+      auth.ctx.isAdmin && listing.hostEmail ? listing.hostEmail.toLowerCase() : auth.ctx.email;
+
+    const validPropertyTypes = new Set([
+      'Apartment',
+      'Studio',
+      'Private Room',
+      'Sky Condo',
+      'Villa',
+      'Suite',
+      'Penthouse',
+    ]);
+    const mappedPropertyType =
+      listing.propertyType ||
+      (validPropertyTypes.has(listing.subType) ? listing.subType : 'Apartment');
+
+    const dailyPrice = listing.priceDaily ?? Math.max(1, Math.round(listing.twoNightPriceUsd / 2));
+    const db = auth.ctx.adminClient || auth.ctx.client;
+
+    const { data, error } = await db
+      .from('properties')
+      .insert({
+        id: listing.id,
+        host_email: ownerEmail,
+        host_name: listing.hostName || auth.ctx.fullName,
+        title: listing.title,
+        description: listing.description,
+        property_type: mappedPropertyType,
+        room_type: listing.roomType || 'Entire place',
+        category: listing.category,
+        city: listing.city,
+        area: listing.area,
+        two_night_price_usd: listing.twoNightPriceUsd,
+        price_daily: dailyPrice,
+        price_weekly: listing.priceWeekly ?? dailyPrice * 6,
+        price_monthly: listing.priceMonthly ?? dailyPrice * 24,
+        max_guests: listing.maxGuests,
+        bedrooms: listing.bedrooms,
+        bathrooms: listing.bathrooms ?? 1,
+        beds: listing.beds ?? 1,
+        rating: Number(listing.rating) || 5.0,
+        reviews_count: listing.reviewsCount,
+        guest_favorite: listing.guestFavorite,
+        status: listing.status || 'active',
+        image: listing.image,
+        gallery: listing.gallery.length > 0 ? listing.gallery : [listing.image],
+        amenities: listing.amenities,
+        facilities: listing.facilities || {
+          wifi: true,
+          ac: true,
+          kitchen: true,
+          pool: false,
+          gym: false,
+          parking: false,
+        },
+      })
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      return NextResponse.json(
+        { error: error?.message || 'Failed to save listing in Supabase' },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json(
+      { success: true, listing: mapListingRow(data as Record<string, unknown>) },
+      { status: 201 }
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to create listing';
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const auth = await requireAuthenticatedUser(req);
+  if (!auth.ok) return auth.response;
+
+  try {
+    const body = await req.json().catch(() => null);
+    const validated = ListingUpdateSchema.safeParse(body);
+    if (!validated.success) {
+      return NextResponse.json(
+        { error: 'Validation failed', details: validated.error.format() },
+        { status: 422 }
+      );
+    }
+
+    const { id, ...updates } = validated.data;
+    const db = auth.ctx.adminClient || auth.ctx.client;
+
+    const { data: existing, error: fetchError } = await db
+      .from('properties')
+      .select('id, host_email')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (fetchError) {
+      return NextResponse.json({ error: fetchError.message }, { status: 500 });
+    }
+    if (!existing) {
+      return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
+    }
+    if (
+      String(existing.host_email || '').toLowerCase() !== auth.ctx.email &&
+      !auth.ctx.isAdmin
+    ) {
+      return NextResponse.json(
+        { error: 'Forbidden: You can only update your own properties.' },
+        { status: 403 }
+      );
+    }
+
+    const patchPayload: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (updates.title !== undefined) patchPayload.title = updates.title;
+    if (updates.description !== undefined) patchPayload.description = updates.description;
+    if (updates.area !== undefined) patchPayload.area = updates.area;
+    if (updates.city !== undefined) patchPayload.city = updates.city;
+    if (updates.category !== undefined) patchPayload.category = updates.category;
+    if (updates.propertyType !== undefined) patchPayload.property_type = updates.propertyType;
+    if (updates.roomType !== undefined) patchPayload.room_type = updates.roomType;
+    if (updates.twoNightPriceUsd !== undefined) {
+      patchPayload.two_night_price_usd = updates.twoNightPriceUsd;
+      patchPayload.price_daily = Math.max(1, Math.round(updates.twoNightPriceUsd / 2));
+    }
+    if (updates.maxGuests !== undefined) patchPayload.max_guests = updates.maxGuests;
+    if (updates.bedrooms !== undefined) patchPayload.bedrooms = updates.bedrooms;
+    if (updates.image !== undefined) patchPayload.image = updates.image;
+    if (updates.gallery !== undefined) patchPayload.gallery = updates.gallery;
+    if (updates.amenities !== undefined) patchPayload.amenities = updates.amenities;
+    if (updates.status !== undefined) patchPayload.status = updates.status;
+
+    const { data: updated, error: updateError } = await db
+      .from('properties')
+      .update(patchPayload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (updateError || !updated) {
+      return NextResponse.json(
+        { error: updateError?.message || 'Failed to update listing' },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      listing: mapListingRow(updated as Record<string, unknown>),
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to update listing';
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const auth = await requireAuthenticatedUser(req);
+  if (!auth.ok) return auth.response;
+
+  const { searchParams } = new URL(req.url);
+  const id = searchParams.get('id')?.trim();
+  if (!id) {
+    return NextResponse.json({ error: 'Missing listing id parameter.' }, { status: 400 });
+  }
+
+  const db = auth.ctx.adminClient || auth.ctx.client;
+  const { data: existing, error: fetchError } = await db
+    .from('properties')
+    .select('id, host_email')
+    .eq('id', id)
+    .maybeSingle();
+
+  if (fetchError) {
+    return NextResponse.json({ error: fetchError.message }, { status: 500 });
+  }
+  if (!existing) {
+    return NextResponse.json({ error: 'Listing not found.' }, { status: 404 });
+  }
+
+  if (
+    String(existing.host_email || '').toLowerCase() !== auth.ctx.email &&
+    !auth.ctx.isAdmin
+  ) {
+    return NextResponse.json(
+      { error: 'Forbidden: You can only delete your own properties.' },
+      { status: 403 }
+    );
+  }
+
+  const { error: deleteError } = await db.from('properties').delete().eq('id', id);
+  if (deleteError) {
+    return NextResponse.json({ error: deleteError.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ success: true, id });
 }

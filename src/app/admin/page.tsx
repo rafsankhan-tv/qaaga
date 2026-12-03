@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { ShieldAlert, ArrowLeft, CreditCard } from 'lucide-react';
+import { ShieldAlert, ArrowLeft, LogIn } from 'lucide-react';
 import {
   DEFAULT_BRANDING,
   SiteBranding,
@@ -16,11 +16,12 @@ import {
   readSyncLocalBranding,
   reconcileBrandingOnLoad,
 } from '@/lib/brandingStorage.client';
+import { getSupabase, isSupabaseConfigured } from '@/lib/supabaseClient';
 import {
   getListingsFromDatabase,
   getBookingsFromDatabase,
+  getUserProfileFromDatabase,
 } from '@/lib/supabaseService';
-import { getSupabase } from '@/lib/supabaseClient';
 import { DashboardSkeleton } from '@/components/Skeletons';
 
 const AdminPanelModal = dynamic(
@@ -35,13 +36,13 @@ const AdminPanelModal = dynamic(
   }
 );
 
-type AdminAuthState = 'checking' | 'authorized' | 'denied';
+type AdminAuthState = 'loading' | 'unauthenticated' | 'forbidden' | 'authorized';
 
 export default function AdminPage() {
   const [branding, setBranding] = useState<SiteBranding>(DEFAULT_BRANDING);
   const brandingRef = useRef<SiteBranding>(DEFAULT_BRANDING);
   const [userProfile, setUserProfile] = useState<GuestProfile | null>(null);
-  const [authState, setAuthState] = useState<AdminAuthState>('checking');
+  const [authState, setAuthState] = useState<AdminAuthState>('loading');
   const [listings, setListings] = useState<QaagaListing[]>([]);
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
 
@@ -52,66 +53,61 @@ export default function AdminPage() {
   useEffect(() => {
     let active = true;
 
-    const loadAdminDashboard = async () => {
+    const syncLocal = readSyncLocalBranding();
+    if (syncLocal) {
+      setBranding(syncLocal);
+      brandingRef.current = syncLocal;
+    }
+
+    const verifyAdminSession = async () => {
       const supabase = getSupabase();
-      if (!supabase) {
-        if (active) setAuthState('denied');
+      if (!supabase || !isSupabaseConfigured()) {
+        if (active) setAuthState('unauthenticated');
         return;
       }
 
-      // Only Supabase's verified app_metadata claim is trusted for admin access.
-      // localStorage, user_metadata, and editable profile fields are not authorization.
-      const { data, error } = await supabase.auth.getUser();
-      const user = data.user;
-      if (error || !user?.id || user.app_metadata?.role !== 'admin') {
-        if (active) {
-          setUserProfile(user ? {
-            fullName: user.user_metadata?.full_name || user.user_metadata?.name || 'Member',
-            email: user.email || '',
-            city: 'Dhaka',
-            role: 'guest',
-            verified: Boolean(user.email_confirmed_at),
-          } : null);
-          setAuthState('denied');
-        }
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!active) return;
+      if (!session?.user?.email) {
+        setUserProfile(null);
+        setAuthState('unauthenticated');
         return;
       }
 
+      const dbProfile = await getUserProfileFromDatabase(session.user.email);
       if (!active) return;
-      setUserProfile({
-        fullName: user.user_metadata?.full_name || user.user_metadata?.name || 'Administrator',
-        email: user.email || '',
-        city: 'Dhaka',
-        role: 'admin',
-        verified: Boolean(user.email_confirmed_at),
-      });
 
-      const syncLocal = readSyncLocalBranding();
-      if (syncLocal) {
-        setBranding(syncLocal);
-        brandingRef.current = syncLocal;
+      setUserProfile(dbProfile);
+      if (dbProfile?.role === 'admin') {
+        setAuthState('authorized');
+        const [dbListings, dbBookings, resolvedBranding] = await Promise.all([
+          getListingsFromDatabase(),
+          getBookingsFromDatabase(),
+          reconcileBrandingOnLoad(),
+        ]);
+        if (!active) return;
+        setListings(dbListings || []);
+        setBookings(dbBookings || []);
+        setBranding(resolvedBranding);
+        brandingRef.current = resolvedBranding;
+      } else {
+        setAuthState('forbidden');
       }
-
-      const [dbListings, dbBookings, resolvedBranding] = await Promise.all([
-        getListingsFromDatabase(),
-        getBookingsFromDatabase(),
-        reconcileBrandingOnLoad(),
-      ]);
-
-      if (!active) return;
-      setListings(dbListings || []);
-      setBookings(dbBookings || []);
-      setBranding(resolvedBranding);
-      brandingRef.current = resolvedBranding;
-      setAuthState('authorized');
     };
 
-    loadAdminDashboard().catch(() => {
-      if (active) setAuthState('denied');
+    verifyAdminSession();
+
+    const supabase = getSupabase();
+    const authSub = supabase?.auth.onAuthStateChange(() => {
+      verifyAdminSession();
     });
 
     return () => {
       active = false;
+      authSub?.data?.subscription?.unsubscribe();
     };
   }, []);
 
@@ -139,7 +135,7 @@ export default function AdminPage() {
     await persistBranding(restored);
   }, [persistBranding]);
 
-  if (authState === 'checking') {
+  if (authState === 'loading') {
     return (
       <div className="min-h-screen bg-slate-50 py-6">
         <DashboardSkeleton />
@@ -147,18 +143,20 @@ export default function AdminPage() {
     );
   }
 
-  if (authState === 'denied') {
+  if (authState === 'unauthenticated') {
     return (
       <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mb-4">
-          <ShieldAlert size={32} />
+        <div className="w-16 h-16 rounded-2xl bg-[#C72B62]/15 border border-[#C72B62]/30 text-[#ff7aa8] flex items-center justify-center mb-4">
+          <LogIn size={30} />
         </div>
-        <h1 className="text-2xl font-bold tracking-tight">Admin Access Restricted</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Admin Sign-In Required</h1>
         <p className="text-sm text-slate-400 max-w-md mt-2">
-          This area requires a verified administrator account. You are currently signed in as{' '}
-          <strong className="text-white">{userProfile?.email || 'a guest'}</strong>.
+          {isSupabaseConfigured()
+            ? 'Please authenticate with an authorized QAAGA administrator account via Supabase Auth to access this panel.'
+            : 'Supabase environment variables are not configured. Configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to authenticate.'}
         </p>
-        <div className="flex items-center gap-3 mt-6">
+
+        <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
           <Link
             href="/"
             prefetch={true}
@@ -169,9 +167,38 @@ export default function AdminPage() {
           </Link>
           <Link
             href="/login"
+            prefetch={true}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-semibold transition-colors shadow-sm"
           >
-            Sign in
+            <LogIn size={14} />
+            <span>Sign In</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (authState === 'forbidden') {
+    return (
+      <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mb-4">
+          <ShieldAlert size={32} />
+        </div>
+        <h1 className="text-2xl font-bold tracking-tight">Admin Access Restricted</h1>
+        <p className="text-sm text-slate-400 max-w-md mt-2">
+          This area requires database-verified administrative privileges. Signed in as{' '}
+          <strong className="text-white">{userProfile?.email || 'non-admin account'}</strong> (role:{' '}
+          <strong className="text-white capitalize">{userProfile?.role || 'customer'}</strong>).
+        </p>
+
+        <div className="flex items-center gap-3 mt-6">
+          <Link
+            href="/"
+            prefetch={true}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+          >
+            <ArrowLeft size={14} />
+            <span>Return to Home</span>
           </Link>
         </div>
       </div>
@@ -179,14 +206,14 @@ export default function AdminPage() {
   }
 
   return (
-    <>
-      <Link href="/admin/roles" className="fixed right-5 top-5 z-[100] inline-flex items-center gap-2 rounded-xl bg-slate-950 px-4 py-2.5 text-xs font-semibold text-white shadow-lg hover:bg-slate-800">
-        <ShieldAlert size={14} /> Role Management
-      </Link>
-      <Link href="/admin/payments" className="fixed right-5 top-16 z-[100] inline-flex items-center gap-2 rounded-xl bg-slate-950 px-4 py-2.5 text-xs font-semibold text-white shadow-lg hover:bg-slate-800">
-        <CreditCard size={14} /> Payment Methods
-      </Link>
-      <AdminPanelModal branding={branding} onUpdateBranding={persistBranding} onRemoveLogo={handleRemoveLogo} onRestoreDefaultLogo={handleRestoreDefaultLogo} allListings={listings} bookings={bookings} standalone={true} />
-    </>
+    <AdminPanelModal
+      branding={branding}
+      onUpdateBranding={persistBranding}
+      onRemoveLogo={handleRemoveLogo}
+      onRestoreDefaultLogo={handleRestoreDefaultLogo}
+      allListings={listings}
+      bookings={bookings}
+      standalone={true}
+    />
   );
 }

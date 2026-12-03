@@ -5,9 +5,9 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   ArrowRight,
-  ClipboardList,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Globe,
   Home,
   Mail,
@@ -45,7 +45,7 @@ import {
   reconcileBrandingOnLoad,
 } from '@/lib/brandingStorage.client';
 import { smoothScrollTo } from './SmoothScrollProvider';
-import { getSupabase } from '@/lib/supabaseClient';
+import { getSupabase, isSupabaseConfigured } from '@/lib/supabaseClient';
 import {
   cancelBookingInDatabase,
   deleteListingFromDatabase,
@@ -54,13 +54,13 @@ import {
   fetchListingsWithStatus,
   fetchThreadsWithStatus,
   getReviewsFromDatabase,
+  getUserProfileFromDatabase,
   insertBookingToDatabase,
   insertListingToDatabase,
   insertReviewToDatabase,
   saveUserProfileToDatabase,
   sendMessageToDatabase,
-  createThreadInDatabase,
-  updateBookingStatus,
+  signOutFromSupabase,
   subscribeToSupabaseTable,
 } from '@/lib/supabaseService';
 
@@ -203,11 +203,11 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   const [threads, setThreads] = useState<HostThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string>('');
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [currency, setCurrency] = useState<CurrencyCode>('BDT');
+  const [currency, setCurrency] = useState<CurrencyCode>('USD');
   const [profile, setProfile] = useState<GuestProfile>({
     fullName: 'Guest User',
     email: '',
-    city: 'Dhaka',
+    city: 'Kuala Lumpur',
     verified: false,
     role: 'guest',
   });
@@ -242,7 +242,6 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(
     initialRoute === '/login' || initialRoute === '/register'
   );
-  const [authIntent, setAuthIntent] = useState<'guest' | 'host'>('guest');
 
   const [explorerCollection, setExplorerCollection] = useState<{
     mode: 'popular-kl' | 'wishlist' | 'experiences-services';
@@ -344,128 +343,74 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     };
   }, [initialBranding]);
 
-  // Restore the authenticated Supabase session after reload and OAuth redirects.
+  // Sync live Supabase Auth session and hydrate verified profile
   useEffect(() => {
     let active = true;
-    const guestProfile: GuestProfile = {
-      fullName: 'Guest User',
-      email: '',
-      city: 'Dhaka',
-      verified: false,
-      role: 'guest',
-    };
+    const supabase = getSupabase();
+    if (!supabase || !isSupabaseConfigured()) return;
 
-    const restoreAuthenticatedProfile = async () => {
-      const supabase = getSupabase();
-      if (!supabase) {
-        if (active) setProfile(guestProfile);
-        return;
-      }
-
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const session = sessionData.session;
-      if (sessionError || !session?.access_token || !session.user.email) {
-        if (active) {
-          setProfile(guestProfile);
-          setBookings([]);
-          setThreads([]);
-          setNotifications([]);
-        }
-        return;
-      }
-
-      const accessToken = session.access_token;
-      const email = session.user.email.trim().toLowerCase();
-      const headers = { Authorization: 'Bearer ' + accessToken };
-
-      let response = await fetch('/api/auth/profile?email=' + encodeURIComponent(email), { headers });
-      if (response.status === 404) {
-        const metadata = session.user.user_metadata || {};
-        const fallbackName =
-          metadata.full_name ||
-          metadata.name ||
-          metadata.preferred_username ||
-          email.split('@')[0].replace(/[._-]/g, ' ');
-
-        response = await fetch('/api/auth/profile', {
-          method: 'PUT',
-          headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fullName: String(fallbackName).trim() || 'Member',
-            email,
-            city: 'Dhaka',
-            role: 'guest',
-          }),
-        });
-      }
-
-      if (!response.ok) {
-        throw new Error('Unable to restore your QAAGA profile.');
-      }
-
-      const result = await response.json();
-      const profileData = result.profile || {};
+    const syncSessionProfile = async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (!active) return;
 
-      setProfile({
-        fullName: profileData.fullName || 'Member',
-        email,
-        city: profileData.city || 'Dhaka',
-        verified: Boolean(profileData.verified),
-        role: session.user.app_metadata?.role === 'admin' || profileData.role === 'admin'
-          ? 'admin'
-          : profileData.role === 'host' ? 'host' : 'guest',
-        phone: profileData.phone,
-        avatarUrl: profileData.avatarUrl,
-        bio: profileData.bio,
-      });
+      if (!session?.user?.email) {
+        setProfile({
+          fullName: 'Guest User',
+          email: '',
+          city: 'Kuala Lumpur',
+          verified: false,
+          role: 'guest',
+        });
+        setBookings([]);
+        setThreads([]);
+        setNotifications([]);
+        return;
+      }
 
-      // After a successful sign-in, route the account to its role-specific workspace.
-      // Only redirect from the auth entry pages so normal homepage visits are unaffected.
-      if (typeof window !== 'undefined' && ['/login', '/register'].includes(window.location.pathname)) {
-        let destination = '/my-bookings';
-        if (session.user.app_metadata?.role === 'admin' || profileData.role === 'admin') {
-          destination = '/admin';
-        } else {
-          const [globalRoles, propertyRoles] = await Promise.all([
-            supabase.from('user_role_assignments').select('role')
-              .eq('user_id', session.user.id).eq('is_active', true),
-            supabase.from('property_staff_assignments').select('role')
-              .eq('user_id', session.user.id).eq('is_active', true),
-          ]);
-          const assignedRoles = [
-            ...(globalRoles.data || []).map((item: { role: string }) => item.role),
-            ...(propertyRoles.data || []).map((item: { role: string }) => item.role),
-          ];
-          if (assignedRoles.includes('super_admin')) destination = '/admin';
-          else if (assignedRoles.length > 0) destination = '/staff/dashboard';
-          else if (profileData.role === 'host') destination = '/host/dashboard';
-        }
-        window.location.replace(destination);
+      const email = session.user.email.trim().toLowerCase();
+      const dbProfile = await getUserProfileFromDatabase(email);
+      if (!active) return;
+      if (dbProfile) {
+        setProfile(dbProfile);
+      } else {
+        setProfile({
+          fullName:
+            (session.user.user_metadata?.full_name as string) ||
+            email.split('@')[0],
+          email,
+          city: 'Kuala Lumpur',
+          verified: Boolean(session.user.email_confirmed_at),
+          role: 'customer',
+        });
       }
     };
 
-    restoreAuthenticatedProfile().catch((error) => {
-      if (active) {
-        setProfile(guestProfile);
-        showToast({ message: error?.message || 'Could not restore your account session.' });
-      }
-    });
+    syncSessionProfile();
 
-    const supabase = getSupabase();
-    const authSubscription = supabase?.auth.onAuthStateChange(() => {
-      queueMicrotask(() => {
-        restoreAuthenticatedProfile().catch(() => {
-          if (active) setProfile(guestProfile);
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
+        setProfile({
+          fullName: 'Guest User',
+          email: '',
+          city: 'Kuala Lumpur',
+          verified: false,
+          role: 'guest',
         });
-      });
+        setBookings([]);
+        setThreads([]);
+        setNotifications([]);
+      } else {
+        syncSessionProfile();
+      }
     });
 
     return () => {
       active = false;
-      authSubscription?.data.subscription.unsubscribe();
+      authListener?.subscription?.unsubscribe();
     };
-  }, [showToast]);
+  }, []);
 
   const loadListingsFromSupabase = useCallback(async () => {
     setIsLoadingListings(true);
@@ -497,54 +442,66 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       setIsLoadingListings(false);
     });
 
-    // 2. Fetch remote bookings when user email exists
-    fetchBookingsWithStatus(profile.email || undefined).then((res) => {
-      if (!active) return;
-      if (res.status === 'ok') {
-        setBookings(res.data);
-      }
-    });
+    // 2. Fetch authenticated user's bookings & inbox threads when signed in
+    if (profile.email) {
+      fetchBookingsWithStatus(profile.email).then((res) => {
+        if (!active) return;
+        if (res.status === 'ok' || res.status === 'empty') {
+          setBookings(res.data);
+        }
+      });
 
-    // 3. Fetch remote inbox threads
-    fetchThreadsWithStatus().then((res) => {
-      if (!active) return;
-      if (res.status === 'ok' && res.data.length > 0) {
-        setThreads(res.data);
-        setActiveThreadId((prev) => prev || res.data[0].id);
-      }
-    });
+      fetchThreadsWithStatus().then((res) => {
+        if (!active) return;
+        if (res.status === 'ok' && res.data.length > 0) {
+          setThreads(res.data);
+          setActiveThreadId((prev) => prev || res.data[0].id);
+        }
+      });
+    }
 
-    // 4. Supabase Realtime Channels
-    const unsubListings = subscribeToSupabaseTable('public_property_feed', (payload) => {
+    // 3. Supabase Realtime Channels (subscribed to canonical 'properties' and 'bookings' tables)
+    const unsubProperties = subscribeToSupabaseTable('properties', (payload) => {
       if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-        const item = payload.new;
+        const item = payload.new as Record<string, any> | undefined;
         if (item) {
+          if (item.status && item.status !== 'active') {
+            setDbListings((prev) => prev.filter((i) => i.id !== String(item.id)));
+            return;
+          }
           const mapped: QaagaListing = {
             id: String(item.id),
-            title: item.title,
-            area: item.area,
-            city: item.city || 'Dhaka',
-            subType: item.property_type || item.room_type || 'Apartment',
-            category: item.category || 'stay',
-            twoNightPriceUsd: Number(item.two_night_price_usd) || 0,
-            rating: String(item.rating || '0'),
+            title: String(item.title || 'Untitled Listing'),
+            area: String(item.area || 'Kuala Lumpur'),
+            city: String(item.city || 'Kuala Lumpur'),
+            subType: String(item.sub_type || item.property_type || 'Apartment'),
+            category: (item.category as QaagaListing['category']) || 'stay',
+            twoNightPriceUsd:
+              Number(item.two_night_price_usd) ||
+              (Number(item.price_daily) ? Number(item.price_daily) * 2 : 120),
+            rating: String(item.rating || '5.0'),
             reviewsCount: Number(item.reviews_count) || 0,
-            guestFavorite: Boolean(item.guest_favorite),
-            image: item.image || '',
-            gallery: Array.isArray(item.gallery) ? item.gallery : (item.image ? [item.image] : []),
+            guestFavorite: Boolean(item.guest_favorite ?? item.is_featured),
+            image: String(item.image || '/assets/kl-ui/kl-1.jpg'),
+            gallery: Array.isArray(item.gallery)
+              ? item.gallery
+              : [String(item.image || '/assets/kl-ui/kl-1.jpg')],
             maxGuests: Number(item.max_guests) || 2,
-            bedrooms: item.bedrooms || '1 bedroom',
-            hostName: item.host_name || 'Host',
-            hostYears: 0,
+            bedrooms: String(item.bedrooms || '1 bedroom'),
+            hostName: String(item.host_name || 'Host'),
+            hostEmail: typeof item.host_email === 'string' ? item.host_email : undefined,
+            hostYears: Number(item.host_years) || 1,
             amenities: Array.isArray(item.amenities) ? item.amenities : [],
-            description: item.description || '',
+            description: String(item.description || ''),
+            status: String(item.status || 'active'),
             inPopularKL: Boolean(item.in_popular_kl),
           };
           setDbListings((prev) => [mapped, ...prev.filter((i) => i.id !== mapped.id)]);
           setListingsStatus('ok');
         }
       } else if (payload.eventType === 'DELETE') {
-        const delId = String(payload.old?.id);
+        const oldRow = payload.old as Record<string, any> | undefined;
+        const delId = oldRow?.id ? String(oldRow.id) : '';
         if (delId) {
           setDbListings((prev) => prev.filter((i) => i.id !== delId));
         }
@@ -553,90 +510,45 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
 
     const unsubBookings = subscribeToSupabaseTable('bookings', (payload) => {
       if (payload.eventType === 'INSERT') {
-        const b = payload.new;
+        const b = payload.new as Record<string, any> | undefined;
         if (b) {
           const mappedBooking: BookingRecord = {
-            id: b.id,
-            confirmationCode: b.confirmation_code,
-            listingId: b.listing_id,
-            title: b.title,
-            area: b.area,
-            image: b.image,
-            checkInLabel: b.check_in_label,
-            nights: Number(b.nights),
-            guests: Number(b.guests),
-            totalUsd: Number(b.total_usd),
-            hostName: b.host_name,
-            status: b.status,
+            id: String(b.id),
+            confirmationCode: String(b.confirmation_code || ''),
+            listingId: String(b.listing_id || b.property_id || ''),
+            title: String(b.title || ''),
+            area: String(b.area || ''),
+            image: String(b.image || '/assets/kl-ui/kl-1.jpg'),
+            checkInLabel: String(b.check_in_label || ''),
+            nights: Number(b.nights) || 2,
+            guests: Number(b.guests) || 1,
+            totalUsd: Number(b.total_usd) || 0,
+            hostName: String(b.host_name || 'Host'),
+            status: (b.status as BookingRecord['status']) || 'Pending',
           };
-          setBookings((prev) => [mappedBooking, ...prev.filter((item) => item.id !== mappedBooking.id)]);
+          setBookings((prev) => [
+            mappedBooking,
+            ...prev.filter((item) => item.id !== mappedBooking.id),
+          ]);
         }
       } else if (payload.eventType === 'UPDATE') {
-        const b = payload.new;
+        const b = payload.new as Record<string, any> | undefined;
         if (b) {
           setBookings((prev) =>
             prev.map((item) =>
-              item.id === b.id ? { ...item, status: b.status } : item
+              item.id === b.id
+                ? { ...item, status: (b.status as BookingRecord['status']) || item.status }
+                : item
             )
           );
         }
       }
     });
 
-    const unsubThreads = subscribeToSupabaseTable('threads', (payload) => {
-      if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-        const row = payload.new;
-        if (row) {
-          const mappedThread: HostThread = {
-            id: String(row.id),
-            hostName: row.host_name || 'Host',
-            listingTitle: row.listing_title || 'Property conversation',
-            listingImage: row.listing_image || '',
-            unread: Boolean(row.unread),
-            messages: [],
-          };
-          setThreads((prev) => [
-            mappedThread,
-            ...prev.filter((thread) => thread.id !== mappedThread.id),
-          ]);
-          setActiveThreadId((prev) => prev || mappedThread.id);
-        }
-      } else if (payload.eventType === 'DELETE') {
-        const id = String(payload.old?.id || '');
-        if (id) setThreads((prev) => prev.filter((thread) => thread.id !== id));
-      }
-    });
-
-    const unsubMessages = subscribeToSupabaseTable('messages', (payload) => {
-      if (payload.eventType !== 'INSERT') return;
-      const row = payload.new;
-      if (!row?.thread_id || !row?.id) return;
-      setThreads((prev) =>
-        prev.map((thread) => {
-          if (thread.id !== String(row.thread_id)) return thread;
-          if (thread.messages.some((message) => message.id === String(row.id))) return thread;
-          return {
-            ...thread,
-            messages: [
-              ...thread.messages,
-              {
-                id: String(row.id),
-                sender: row.sender === 'host' ? 'host' : 'guest',
-                text: row.text || '',
-                time: row.time || row.created_at || 'Just now',
-              },
-            ],
-          };
-        })
-      );
-    });
-
     return () => {
       active = false;
-      unsubListings();
+      unsubProperties();
       unsubBookings();
-      unsubThreads();
-      unsubMessages();
     };
   }, [profile.email]);
 
@@ -677,14 +589,13 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
 
   const handleUpdateBranding = useCallback(
     async (next: SiteBranding, toastMsg?: string) => {
-      try {
-        const saved = await persistBrandingEverywhere(next);
-        setBranding(saved);
-        brandingRef.current = saved;
-        if (toastMsg) showToast({ message: toastMsg });
-      } catch (error: any) {
-        showToast({ message: error?.message || 'Branding could not be saved.' });
-        throw error;
+      setBranding(next);
+      brandingRef.current = next;
+      const saved = await persistBrandingEverywhere(next);
+      setBranding(saved);
+      brandingRef.current = saved;
+      if (toastMsg) {
+        showToast({ message: toastMsg });
       }
     },
     [showToast]
@@ -695,31 +606,29 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       ...brandingRef.current,
       logoUrl: null,
     };
-    try {
-      const savedRemoved = await persistBrandingEverywhere(removed);
-      setBranding(savedRemoved);
-      brandingRef.current = savedRemoved;
+    setBranding(removed);
+    brandingRef.current = removed;
+    const savedRemoved = await persistBrandingEverywhere(removed);
+    setBranding(savedRemoved);
+    brandingRef.current = savedRemoved;
 
-      showToast({
-        message: 'Logo removed permanently',
-        undoLabel: 'Restore',
-        onUndo: () => {
-          const restored: SiteBranding = {
-            ...brandingRef.current,
-            logoUrl: DEFAULT_BRANDING.logoUrl,
-          };
-          persistBrandingEverywhere(restored).then((saved) => {
-            setBranding(saved);
-            brandingRef.current = saved;
-            setToast(null);
-          }).catch((error: any) => {
-            showToast({ message: error?.message || 'Logo restore failed.' });
-          });
-        },
-      });
-    } catch (error: any) {
-      showToast({ message: error?.message || 'Logo could not be removed.' });
-    }
+    showToast({
+      message: 'Logo removed permanently',
+      undoLabel: 'Restore',
+      onUndo: () => {
+        const restored: SiteBranding = {
+          ...brandingRef.current,
+          logoUrl: DEFAULT_BRANDING.logoUrl,
+        };
+        setBranding(restored);
+        brandingRef.current = restored;
+        persistBrandingEverywhere(restored).then((saved) => {
+          setBranding(saved);
+          brandingRef.current = saved;
+        });
+        setToast(null);
+      },
+    });
   }, [showToast]);
 
   const handleRestoreDefaultLogo = useCallback(async () => {
@@ -727,16 +636,13 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       ...brandingRef.current,
       logoUrl: DEFAULT_BRANDING.logoUrl,
     };
-    try {
-      const saved = await persistBrandingEverywhere(restored);
-      setBranding(saved);
-      brandingRef.current = saved;
-      showToast({ message: 'Restored official qaaga.com logo' });
-    } catch (error: any) {
-      showToast({ message: error?.message || 'Default logo could not be restored.' });
-    }
+    setBranding(restored);
+    brandingRef.current = restored;
+    const saved = await persistBrandingEverywhere(restored);
+    setBranding(saved);
+    brandingRef.current = saved;
+    showToast({ message: 'Restored official qaaga.com logo' });
   }, [showToast]);
-
 
   /* ======================================================================= */
   /* COMPUTED DATA & PRICE FORMATTER                                         */
@@ -811,8 +717,11 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   }, [initialListingId, allListings, selectedListing]);
 
   const totalGuests = adults + childrenCount;
+  const hasCustomGuests =
+    adults > 1 || childrenCount > 0 || infants > 0 || pets > 0;
 
   const guestSummaryText = useMemo(() => {
+    if (!hasCustomGuests) return '';
     const parts: string[] = [];
     if (totalGuests > 0) {
       parts.push(`${totalGuests} guest${totalGuests > 1 ? 's' : ''}`);
@@ -824,7 +733,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       parts.push(`${pets} pet${pets > 1 ? 's' : ''}`);
     }
     return parts.join(', ');
-  }, [totalGuests, infants, pets]);
+  }, [hasCustomGuests, totalGuests, infants, pets]);
 
   const activeNights = selectedDates.nights || 2;
 
@@ -842,9 +751,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   const hasActiveSearchCriteria =
     whereQuery.trim().length > 0 ||
     Boolean(selectedDates.display) ||
-    totalGuests > 0 ||
-    infants > 0 ||
-    pets > 0;
+    hasCustomGuests;
 
   const filteredSearchListings = useMemo(() => {
     const q = whereQuery.trim().toLowerCase();
@@ -1018,50 +925,6 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     }
   };
 
-  const toLocalIsoDate = (value: Date) => {
-    const year = value.getFullYear();
-    const month = String(value.getMonth() + 1).padStart(2, '0');
-    const day = String(value.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
-
-  const formatDateRange = (startIso: string, endIso: string) => {
-    const start = new Date(`${startIso}T00:00:00`);
-    const end = new Date(`${endIso}T00:00:00`);
-    const fmt = (value: Date) =>
-      value.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return `${fmt(start)} – ${fmt(end)}`;
-  };
-
-  const handleSelectDatePreset = (option: (typeof DATE_OPTIONS)[number]) => {
-    setSelectedDates(option);
-    if (!option.nights || option.id === 'default-2') {
-      setCheckInIso(null);
-      setCheckOutIso(null);
-      return;
-    }
-
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() + 1);
-    const end = new Date(start);
-    end.setDate(end.getDate() + option.nights);
-    const startIso = toLocalIsoDate(start);
-    const endIso = toLocalIsoDate(end);
-    const display = formatDateRange(startIso, endIso);
-
-    setCheckInIso(startIso);
-    setCheckOutIso(endIso);
-    setCustomCheckInDay(start.getDate());
-    setCustomCheckOutDay(end.getDate());
-    setSelectedDates({
-      ...option,
-      label: display,
-      display,
-      tag: `${display} · ${option.nights} nights`,
-    });
-  };
-
   const handleSelectDateRange = (
     start: string | null,
     end: string | null,
@@ -1088,49 +951,35 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   };
 
   const handleSelectCalendarDay = (day: number) => {
-    const now = new Date();
-    const monthIndex = calendarMonth === 'Nov' ? 10 : 11;
-    let year = now.getFullYear();
-    if (monthIndex < now.getMonth()) year += 1;
-
-    const candidate = new Date(year, monthIndex, day);
-    candidate.setHours(0, 0, 0, 0);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    if (candidate < today) {
-      showToast({ message: 'Past dates cannot be selected. Choose a future date.' });
-      return;
-    }
-
-    const candidateIso = toLocalIsoDate(candidate);
-    if (!checkInIso || checkOutIso || candidateIso <= checkInIso) {
-      setCheckInIso(candidateIso);
-      setCheckOutIso(null);
+    if (customCheckInDay === null || (customCheckInDay !== null && customCheckOutDay !== null)) {
       setCustomCheckInDay(day);
       setCustomCheckOutDay(null);
+      const nextDisplay = `${calendarMonth} ${day} – ${calendarMonth} ${Math.min(
+        calendarMonth === 'Nov' ? 30 : 31,
+        day + 2
+      )}`;
       setSelectedDates({
-        id: `custom-${candidateIso}`,
-        label: `${calendarMonth} ${day} – Select check-out`,
-        display: '',
+        id: `custom-${calendarMonth}-${day}`,
+        label: nextDisplay,
+        display: nextDisplay,
         nights: 2,
-        tag: 'Choose your check-out date',
+        tag: `${nextDisplay} · 2 nights`,
       });
-      return;
+    } else if (day > customCheckInDay) {
+      setCustomCheckOutDay(day);
+      const nights = Math.max(1, day - customCheckInDay);
+      const nextDisplay = `${calendarMonth} ${customCheckInDay} – ${calendarMonth} ${day}`;
+      setSelectedDates({
+        id: `custom-${calendarMonth}-${customCheckInDay}-${day}`,
+        label: nextDisplay,
+        display: nextDisplay,
+        nights,
+        tag: `${nextDisplay} · ${nights} night${nights > 1 ? 's' : ''}`,
+      });
+    } else {
+      setCustomCheckInDay(day);
+      setCustomCheckOutDay(null);
     }
-
-    const start = new Date(`${checkInIso}T00:00:00`);
-    const nights = Math.round((candidate.getTime() - start.getTime()) / 86400000);
-    const display = formatDateRange(checkInIso, candidateIso);
-    setCheckOutIso(candidateIso);
-    setCustomCheckOutDay(day);
-    setSelectedDates({
-      id: `custom-${checkInIso}-${candidateIso}`,
-      label: display,
-      display,
-      nights,
-      tag: `${display} · ${nights} night${nights > 1 ? 's' : ''}`,
-    });
   };
 
   const handleChangeGuestCount = (
@@ -1222,42 +1071,45 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
 
   const handleConfirmBooking = async (nights: number, guestsCount: number) => {
     if (!selectedListing) return;
-
     if (!profile.email) {
+      showToast({ message: 'Please sign in before confirming a reservation.' });
       setIsAuthModalOpen(true);
-      showToast({ message: 'Sign in before sending a booking request.' });
-      return;
-    }
-    if (!checkInIso || !checkOutIso) {
-      showToast({ message: 'Choose a valid check-in and check-out date first.' });
-      setActivePopover('when');
-      return;
-    }
-    const start = new Date(`${checkInIso}T00:00:00`);
-    const end = new Date(`${checkOutIso}T00:00:00`);
-    const actualNights = Math.round((end.getTime() - start.getTime()) / 86400000);
-    if (!Number.isFinite(actualNights) || actualNights < 1 || end <= start) {
-      showToast({ message: 'The selected date range is invalid.' });
+      navigateTo('/login');
       return;
     }
 
-    const confirmationCode = `QG-${Date.now().toString().slice(-8)}`;
-    const totalUsd = Math.round((selectedListing.twoNightPriceUsd / 2) * actualNights);
-    const dateRange = formatDateRange(checkInIso, checkOutIso);
-    const newBooking: BookingRecord = {
-      id: `bk-${crypto.randomUUID()}`,
-      confirmationCode,
+    const code = `QG-KL${Math.floor(1000 + Math.random() * 9000)}`;
+    const totalUsd = Math.round((selectedListing.twoNightPriceUsd / 2) * nights);
+    const dateRange = selectedDates.display || 'Flexible stay';
+
+    const startDate = checkInIso
+      ? new Date(checkInIso)
+      : new Date(Date.now() + 86400000);
+    const endDate = checkOutIso
+      ? new Date(checkOutIso)
+      : new Date(startDate.getTime() + Math.max(1, nights) * 86400000);
+    const startIso = startDate.toISOString().split('T')[0];
+    const endIso = endDate.toISOString().split('T')[0];
+
+    const newBooking: BookingRecord & {
+      checkIn: string;
+      checkOut: string;
+      hostEmail?: string;
+    } = {
+      id: `bk-${Date.now()}`,
+      confirmationCode: code,
       listingId: selectedListing.id,
-      checkInDate: checkInIso,
-      checkOutDate: checkOutIso,
       title: selectedListing.title,
       area: `${selectedListing.area}, ${selectedListing.city}`,
       image: selectedListing.image,
       checkInLabel: dateRange,
-      nights: actualNights,
+      checkIn: startIso,
+      checkOut: endIso,
+      nights,
       guests: guestsCount,
       totalUsd,
       hostName: selectedListing.hostName,
+      hostEmail: selectedListing.hostEmail,
       status: 'Pending',
     };
 
@@ -1271,86 +1123,107 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       setNotifications((prev) => [
         {
           id: `notif-${Date.now()}`,
-          title: `Booking request sent · ${confirmationCode}`,
-          body: `${selectedListing.title} (${dateRange}) is awaiting host approval.`,
+          title: `Reservation requested · ${savedBooking.confirmationCode}`,
+          body: `${selectedListing.title} (${dateRange} · ${nights} night${
+            nights > 1 ? 's' : ''
+          }) submitted.`,
           time: 'Just now',
           unread: true,
           actionType: 'trips',
         },
         ...prev,
       ]);
-      setBookingSuccessCode(confirmationCode);
-      showToast({ message: `Booking request sent. Awaiting host approval · ${confirmationCode}` });
-    } catch (error: any) {
-      showToast({ message: error?.message || 'Booking could not be saved. Please try again.' });
+      setBookingSuccessCode(savedBooking.confirmationCode);
+      showToast({
+        message: `Reservation submitted! Code: ${savedBooking.confirmationCode}`,
+      });
+    } catch (err) {
+      showToast({
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to save reservation in Supabase.',
+      });
     }
   };
 
-  const handleMessageHostFromListing = async (item: QaagaListing) => {
+  const handleMessageHostFromListing = (item: QaagaListing) => {
     if (!profile.email) {
+      showToast({ message: 'Please sign in to message the host.' });
       setIsAuthModalOpen(true);
-      showToast({ message: 'Sign in before messaging a host.' });
-      return;
-    }
-    const existing = threads.find((thread) => thread.listingTitle === item.title);
-    if (existing) {
-      setActiveThreadId(existing.id);
-      setSelectedListing(null);
-      setIsMessagesOpen(true);
+      navigateTo('/login');
       return;
     }
 
-    try {
-      const created = await createThreadInDatabase({ propertyId: item.id });
+    const existing = threads.find((t) => t.listingTitle === item.title);
+    if (existing) {
+      setActiveThreadId(existing.id);
+    } else {
+      const created: HostThread = {
+        id: `thread-${Date.now()}`,
+        hostName: item.hostName,
+        listingTitle: item.title,
+        listingImage: item.image,
+        unread: false,
+        messages: [],
+      };
       setThreads((prev) => [created, ...prev]);
       setActiveThreadId(created.id);
-      setSelectedListing(null);
-      setIsMessagesOpen(true);
-    } catch (error: any) {
-      showToast({ message: error?.message || 'Could not start this conversation.' });
     }
+    setSelectedListing(null);
+    setIsMessagesOpen(true);
+    navigateTo('/messages');
   };
 
   const handleSendMessage = async (text: string) => {
-    const targetId = activeThreadId || threads[0]?.id;
-    if (!targetId || !profile.email) {
-      showToast({ message: 'Sign in and open a conversation before sending a message.' });
+    if (!profile.email) {
+      showToast({ message: 'Please sign in to send messages.' });
+      setIsAuthModalOpen(true);
+      navigateTo('/login');
       return;
     }
 
-    const cleanText = text.trim();
-    if (!cleanText) return;
+    const targetId = activeThreadId || threads[0]?.id;
+    if (!targetId) return;
+    const activeThread = threads.find((t) => t.id === targetId);
+    const matchingListing = allListings.find(
+      (l) => l.title === activeThread?.listingTitle
+    );
 
-    const sent = await sendMessageToDatabase(targetId, {
+    const ok = await sendMessageToDatabase(targetId, {
       sender: 'guest',
-      text: cleanText,
-      time: new Date().toISOString(),
+      text,
+      time: 'Just now',
+      hostName: activeThread?.hostName,
+      hostEmail: matchingListing?.hostEmail,
+      listingTitle: activeThread?.listingTitle,
+      listingImage: activeThread?.listingImage,
     });
-    if (!sent) {
-      showToast({ message: 'Message was not sent. Check your connection and try again.' });
+
+    if (!ok) {
+      showToast({ message: 'Failed to send message to Supabase. Please try again.' });
       return;
     }
 
     setThreads((prev) =>
-      prev.map((thread) =>
-        thread.id === targetId
+      prev.map((t) =>
+        t.id === targetId
           ? {
-              ...thread,
+              ...t,
               unread: false,
               messages: [
-                ...thread.messages,
+                ...t.messages,
                 {
-                  id: `msg-${crypto.randomUUID()}`,
+                  id: `msg-${Date.now()}`,
                   sender: 'guest',
-                  text: cleanText,
+                  text,
                   time: 'Just now',
                 },
               ],
             }
-          : thread
+          : t
       )
     );
-    showToast({ message: 'Message sent.' });
   };
 
   const handlePublishHostListing = async (data: {
@@ -1361,43 +1234,53 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     photo: string;
     guestFav: boolean;
   }) => {
-    if (!profile.email?.trim()) {
-      setAuthIntent('host');
+    if (!profile.email) {
+      showToast({ message: 'Please sign in as a host to publish a listing.' });
+      setIsHostModalOpen(false);
       setIsAuthModalOpen(true);
       navigateTo('/login');
-      showToast({ message: 'Sign in and complete your host profile before submitting this listing.' });
       return;
     }
 
     const newItem: QaagaListing = {
-      id: `host-${crypto.randomUUID()}`,
-      hostEmail: profile.email,
+      id: `host-${Date.now()}`,
       title: data.title,
       area: data.area,
-      city: profile.city || 'Dhaka',
-      subType: data.category === 'stay' ? 'Apartment' : data.category,
+      city: 'Kuala Lumpur',
+      subType:
+        data.category === 'stay'
+          ? 'apartments'
+          : data.category === 'experiences'
+          ? 'culture'
+          : 'concierge',
       twoNightPriceUsd: data.twoNightUsd,
-      rating: '0.0',
+      rating: '5.0',
       reviewsCount: 0,
-      guestFavorite: false,
+      guestFavorite: data.guestFav,
       image: data.photo,
       gallery: [data.photo],
       category: data.category,
       maxGuests: 4,
-      bedrooms: data.category === 'stay' ? '1 bedroom · 1 bed · 1 bath' : 'Hosted session · Up to 4 guests',
+      bedrooms:
+        data.category === 'stay'
+          ? '1 bedroom · 2 beds · 1 bath'
+          : 'Hosted session · Up to 4 guests',
       hostName: profile.fullName,
-      hostYears: 0,
-      amenities: [],
-      description: `Hosted by ${profile.fullName} in ${data.area}, ${profile.city || 'Dhaka'}.`,
-      inPopularKL: false,
+      hostEmail: profile.email,
+      hostYears: 1,
+      amenities: [
+        'Verified qaaga.com Host',
+        'Instant Confirmation',
+        'High-Speed Wi-Fi',
+        'QaagaCover Included',
+      ],
+      description: `Hosted by ${profile.fullName} in ${data.area}, Kuala Lumpur. Thoughtfully prepared space with seamless check-in and skyline neighborhood access.`,
+      status: 'active',
+      inInitialRecent: true,
+      inPopularKL: true,
     };
 
     try {
-      // A signed-in guest becomes a host when submitting their first listing.
-      if (profile.role !== 'host' && profile.role !== 'admin') {
-        const hostProfile = await saveUserProfileToDatabase({ ...profile, role: 'host' });
-        setProfile(hostProfile);
-      }
       const saved = await insertListingToDatabase(newItem);
       setDbListings((prev) => [saved, ...prev]);
       setRecentlyViewedIds((prev) => [saved.id, ...prev]);
@@ -1405,42 +1288,56 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       if (data.category !== 'stay' && activeCategory !== 'all') {
         setActiveCategory(data.category);
       }
-      showToast({ message: `"${saved.title}" submitted for QAAGA review. It will appear publicly after approval.` });
-    } catch (error: any) {
-      showToast({ message: error?.message || 'Listing was not saved. Please try again.' });
+      showToast({ message: `Published "${saved.title}" live on qaaga.com` });
+    } catch (err) {
+      showToast({
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to publish listing to Supabase.',
+      });
     }
   };
 
   const handleDeleteCustomListing = async (id: string) => {
-    const deleted = await deleteListingFromDatabase(id);
-    if (!deleted) {
-      showToast({ message: 'Listing could not be deleted. Check your account permissions.' });
+    const ok = await deleteListingFromDatabase(id);
+    if (!ok) {
+      showToast({ message: 'Failed to delete listing from Supabase.' });
       return;
     }
     setDbListings((prev) => prev.filter((item) => item.id !== id));
     setWishlistIds((prev) => prev.filter((wId) => wId !== id));
     setRecentlyViewedIds((prev) => prev.filter((rId) => rId !== id));
-    showToast({ message: 'Listing removed successfully.' });
+    showToast({ message: 'Removed host listing' });
   };
 
   const handleAddReview = async (rating: number, comment: string) => {
-    if (!selectedListing || !profile.email) {
-      showToast({ message: 'Sign in before submitting a review.' });
+    if (!selectedListing) return;
+    if (!profile.email) {
+      showToast({ message: 'Please sign in to submit a review.' });
+      setIsAuthModalOpen(true);
+      navigateTo('/login');
       return;
     }
+
     try {
-      const savedReview = await insertReviewToDatabase(selectedListing.id, {
-        author: profile.fullName,
+      const savedRev = await insertReviewToDatabase(selectedListing.id, {
+        author: profile.fullName || 'Verified Guest',
         rating,
         comment,
       });
       setReviewsByListing((prev) => ({
         ...prev,
-        [selectedListing.id]: [savedReview, ...(prev[selectedListing.id] || [])],
+        [selectedListing.id]: [savedRev, ...(prev[selectedListing.id] || [])],
       }));
-      showToast({ message: 'Your review has been saved.' });
-    } catch (error: any) {
-      showToast({ message: error?.message || 'Your review could not be saved.' });
+      showToast({ message: 'Your guest review has been posted' });
+    } catch (err) {
+      showToast({
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to submit review to Supabase.',
+      });
     }
   };
 
@@ -1465,7 +1362,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     activeCategory === 'all' && (searchSubmitted || hasActiveSearchCriteria);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 flex flex-col pb-20 md:pb-0">
+    <div className="min-h-screen bg-white text-slate-900 flex flex-col pb-20 md:pb-0 overflow-x-clip">
       {/* =================================================================== */}
       {/* TOP HEADER + CENTERED CATEGORY TABS + 3-SEGMENT SEARCH PILL + '+'   */}
       {/* =================================================================== */}
@@ -1480,7 +1377,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           if (!val) setSearchSubmitted(false);
         }}
         selectedDates={selectedDates}
-        onSelectDates={handleSelectDatePreset}
+        onSelectDates={setSelectedDates}
         calendarMonth={calendarMonth}
         onToggleCalendarMonth={() =>
           setCalendarMonth((prev) => (prev === 'Nov' ? 'Dec' : 'Nov'))
@@ -1533,9 +1430,6 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           setIsHostModalOpen(true);
           navigateTo('/host');
         }}
-        onSwitchToHosting={() => {
-          window.location.assign('/host/dashboard');
-        }}
         onOpenTrips={() => {
           setIsTripsOpen(true);
           navigateTo('/my-bookings');
@@ -1561,41 +1455,15 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           navigateTo('/admin');
         }}
         onOpenAuthModal={() => {
-          setAuthIntent('guest');
           setIsAuthModalOpen(true);
           navigateTo('/login');
-        }}
-        onLogout={async () => {
-          const supabase = getSupabase();
-          if (supabase) {
-            const { error } = await supabase.auth.signOut();
-            if (error) {
-              showToast({ message: 'Sign out failed. Please try again.' });
-              return;
-            }
-          }
-          const guest: GuestProfile = {
-            fullName: 'Guest User',
-            email: '',
-            city: 'Dhaka',
-            verified: false,
-            role: 'guest',
-          };
-          setProfile(guest);
-          setBookings([]);
-          setThreads([]);
-          setNotifications([]);
-          setWishlistIds([]);
-          setIsProfileOpen(false);
-          showToast({ message: 'Signed out successfully' });
-          navigateTo('/');
         }}
       />
 
       {/* =================================================================== */}
       {/* MAIN MARKETPLACE CANVAS                                             */}
       {/* =================================================================== */}
-      <main id="qaaga-listings-canvas" className="flex-1 w-full max-w-[1140px] mx-auto px-5 sm:px-6 lg:px-9 xl:px-9 2xl:px-9 3xl:px-9 pt-5 sm:pt-7 pb-14 space-y-6 sm:space-y-11">
+      <main id="qaaga-listings-canvas" className="flex-1 w-full min-h-[calc(100vh-100px)] px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 3xl:px-20 pt-3.5 sm:pt-7 pb-10 sm:pb-14 space-y-6 sm:space-y-11">
         {/* ----------------------------------------------------------------- */}
         {/* CASE A: ACTIVE SEARCH RESULTS ON "ALL"                            */}
         {/* ----------------------------------------------------------------- */}
@@ -1608,7 +1476,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                 </h2>
                 <p className="text-[13px] text-slate-500 mt-0.5">
                   {[
-                    whereQuery ? `Destination: ${whereQuery}` : 'All Dhaka',
+                    whereQuery ? `Destination: ${whereQuery}` : 'All Kuala Lumpur',
                     selectedDates.display || '2 nights',
                     guestSummaryText || 'Any group size',
                   ].join(' · ')}
@@ -1632,7 +1500,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                   No exact matches found for those filters
                 </p>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  Try searching Gulshan, Banani, Dhanmondi, Uttara, or Mirpur, or reset
+                  Try searching Bukit Bintang, Kampung Bahru, KLCC, Mont Kiara, or reset
                   guest counts to explore all available stays and experiences.
                 </p>
                 <button
@@ -1669,10 +1537,12 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         {activeCategory === 'all' && !showFilteredSearchCanvas && (
           <>
             {isLoadingListings ? (
-              <div className="space-y-9 sm:space-y-11">
-                <CarouselSectionSkeleton titleWidth="w-44" count={8} variant="recent" />
-                <CarouselSectionSkeleton titleWidth="w-36" count={6} variant="wishlist" />
-                <CarouselSectionSkeleton titleWidth="w-64" count={6} variant="wishlist" />
+              <div className="space-y-6 sm:space-y-11">
+                <CarouselSectionSkeleton titleWidth="w-36 sm:w-44" count={8} variant="recent" />
+                <CarouselSectionSkeleton titleWidth="w-28 sm:w-36" count={6} variant="wishlist" />
+                <CarouselSectionSkeleton titleWidth="w-28 sm:w-64" count={6} variant="wishlist" />
+                <CarouselSectionSkeleton titleWidth="w-24 sm:w-60" count={6} variant="wishlist" />
+                <div aria-hidden="true" className="md:hidden h-12 w-full rounded-full qaaga-skeleton" />
               </div>
             ) : allListings.length === 0 ? (
               <section className="py-16 px-6 rounded-3xl border border-slate-200 bg-slate-50/60 text-center space-y-3">
@@ -1718,10 +1588,9 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     <div className="flex items-center justify-between gap-4">
                       <h2
                         id="heading-recently-viewed"
-                        className="text-[13px] sm:text-[22px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em]"
+                        className="text-[15px] sm:text-[22px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em]"
                       >
-                        <span className="sm:hidden">recently viewed</span>
-                        <span className="hidden sm:inline">Recently viewed</span>
+                        Recently viewed
                       </h2>
 
                       <div className="hidden sm:flex items-center gap-2 opacity-0 group-hover/recent:opacity-100 focus-within:opacity-100 transition-opacity">
@@ -1747,7 +1616,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     <div
                       ref={recentCarouselRef}
                       data-lenis-prevent
-                      className="carousel-scroll flex gap-3 sm:gap-3.5 lg:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
+                      className="carousel-scroll flex gap-2.5 sm:gap-3.5 lg:gap-4 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
                     >
                       {recentlyViewedListings.map((item, idx) => (
                         <ListingCard
@@ -1773,21 +1642,22 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                   <div className="flex items-center justify-between gap-4">
                     <h2
                       id="heading-wishlist"
-                      className="text-[13px] sm:text-[22px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em]"
+                      className="text-[15px] sm:text-[22px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em]"
                     >
                       Wishlist
                     </h2>
 
                     <button
                       type="button"
-                      aria-label="Open all wishlists"
+                      aria-label="Explore wishlist"
                       onClick={() => {
+                        setExplorerOnlyFavorites(false);
+                        setExplorerSort('recommended');
                         setExplorerCollection({ mode: 'wishlist', title: 'Wishlist' });
-                        navigateTo('/wishlist');
                       }}
-                      className="sm:hidden w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0"
+                      className="sm:hidden w-7 h-7 rounded-full bg-slate-300/85 hover:bg-[#FF2E5B] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
                     >
-                      <ArrowRight size={14} />
+                      <ArrowRight size={14} strokeWidth={2.5} />
                     </button>
 
                     {wishlistListings.length > 6 && (
@@ -1813,12 +1683,12 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                   </div>
 
                   {wishlistListings.length === 0 ? (
-                    <div className="py-8 px-6 rounded-3xl border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div className="py-5 sm:py-8 px-4 sm:px-6 rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-slate-50/60 sm:bg-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                       <div>
-                        <p className="text-sm font-bold text-slate-900">
+                        <p className="text-xs sm:text-sm font-bold text-slate-900">
                           Your Wishlist is currently empty
                         </p>
-                        <p className="text-xs text-slate-500 mt-0.5">
+                        <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
                           Tap the heart icon on any home to save it to your wishlist.
                         </p>
                       </div>
@@ -1827,7 +1697,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     <div
                       ref={wishlistCarouselRef}
                       data-lenis-prevent
-                      className="carousel-scroll flex gap-3.5 sm:gap-4 lg:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
+                      className="carousel-scroll flex gap-3 sm:gap-4 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
                     >
                       {wishlistListings.map((item) => (
                         <ListingCard
@@ -1847,11 +1717,11 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                   )}
                 </section>
 
-                {/* ROW 3: Popular homes in Kuala Lumpur */}
+                {/* ROW 3: Popular */}
                 {popularKLListings.length > 0 && (
-                  <section aria-labelledby="heading-popular-kl" className="space-y-3.5">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0 flex-1">
+                  <section aria-labelledby="heading-popular-kl" className="space-y-2.5 sm:space-y-3.5">
+                    <div className="flex items-center sm:items-start justify-between gap-4">
+                      <div>
                         <button
                           type="button"
                           onClick={() => {
@@ -1862,23 +1732,39 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                               title: 'Popular homes in Kuala Lumpur',
                             });
                           }}
-                          className="group inline-flex w-full sm:w-auto items-center justify-between sm:justify-start gap-2 text-left cursor-pointer"
+                          className="group inline-flex items-center gap-2 text-left cursor-pointer"
                         >
                           <h2
                             id="heading-popular-kl"
-                            className="text-[13px] sm:text-[20px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
+                            className="text-[15px] sm:text-[22px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
                           >
-                            <span className="sm:hidden">popular</span>
+                            <span className="sm:hidden">Popular</span>
                             <span className="hidden sm:inline">Popular homes in Kuala Lumpur</span>
                           </h2>
-                          <span className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#C72B62] group-hover:text-white text-slate-500 sm:text-slate-800 flex items-center justify-center transition-colors shrink-0">
-                            <ArrowRight size={14} strokeWidth={2.3} />
+                          <span className="hidden sm:flex w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#C72B62] group-hover:text-white text-slate-800 items-center justify-center transition-colors shrink-0">
+                            <ArrowRight size={15} strokeWidth={2.3} />
                           </span>
                         </button>
-                        <p className="hidden sm:block text-[13px] sm:text-[13.5px] text-slate-500 mt-0.5">
+                        <p className="hidden sm:block text-[13.5px] text-slate-500 mt-0.5">
                           Malaysian capital with skyline views
                         </p>
                       </div>
+
+                      <button
+                        type="button"
+                        aria-label="Explore popular homes"
+                        onClick={() => {
+                          setExplorerOnlyFavorites(false);
+                          setExplorerSort('recommended');
+                          setExplorerCollection({
+                            mode: 'popular-kl',
+                            title: 'Popular homes in Kuala Lumpur',
+                          });
+                        }}
+                        className="sm:hidden w-7 h-7 rounded-full bg-slate-300/85 hover:bg-[#FF2E5B] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                      >
+                        <ArrowRight size={14} strokeWidth={2.5} />
+                      </button>
 
                       <div className="hidden sm:flex items-center gap-2 shrink-0 pt-0.5">
                         <button
@@ -1903,7 +1789,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     <div
                       ref={popularCarouselRef}
                       data-lenis-prevent
-                      className="carousel-scroll flex gap-3.5 sm:gap-4 lg:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
+                      className="carousel-scroll flex gap-3 sm:gap-4 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
                     >
                       {popularKLListings.map((item) => (
                         <ListingCard
@@ -1923,14 +1809,14 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                   </section>
                 )}
 
-                {/* ROW 4 (Below the fold): Experiences & Hospitality Services in KL */}
+                {/* ROW 4: Offer / Experiences & Hospitality Services in KL */}
                 {curatedExperiencesAndServices.length > 0 && (
                   <section
                     aria-labelledby="heading-experiences-services"
-                    className="pt-1 sm:pt-2 space-y-2.5 sm:space-y-3.5"
+                    className="pt-0 sm:pt-2 space-y-2.5 sm:space-y-3.5"
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0 flex-1">
+                    <div className="flex items-center sm:items-start justify-between gap-4">
+                      <div>
                         <button
                           type="button"
                           onClick={() => {
@@ -1938,26 +1824,42 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                             setExplorerSort('recommended');
                             setExplorerCollection({
                               mode: 'experiences-services',
-                              title: 'Experiences & services in Dhaka',
+                              title: 'Experiences & services in Kuala Lumpur',
                             });
                           }}
-                          className="group inline-flex w-full sm:w-auto items-center justify-between sm:justify-start gap-2 text-left cursor-pointer"
+                          className="group inline-flex items-center gap-2 text-left cursor-pointer"
                         >
                           <h2
                             id="heading-experiences-services"
-                            className="text-[13px] sm:text-[20px] font-bold text-[#AFAFAF] sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
+                            className="text-[15px] sm:text-[22px] font-bold text-slate-900 sm:text-slate-950 tracking-[-0.02em] group-hover:text-[#C72B62] transition-colors"
                           >
-                            <span className="sm:hidden">offer</span>
-                            <span className="hidden sm:inline">Experiences & services in Dhaka</span>
+                            <span className="sm:hidden">Offer</span>
+                            <span className="hidden sm:inline">Experiences & services in Kuala Lumpur</span>
                           </h2>
-                          <span className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#C72B62] group-hover:text-white text-slate-500 sm:text-slate-800 flex items-center justify-center transition-colors shrink-0">
-                            <ArrowRight size={14} strokeWidth={2.3} />
+                          <span className="hidden sm:flex w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#C72B62] group-hover:text-white text-slate-800 items-center justify-center transition-colors shrink-0">
+                            <ArrowRight size={15} strokeWidth={2.3} />
                           </span>
                         </button>
-                        <p className="hidden sm:block text-[13px] sm:text-[13.5px] text-slate-500 mt-0.5">
-                          Local food walks, private chefs, airport transfers and wellness services
+                        <p className="hidden sm:block text-[13.5px] text-slate-500 mt-0.5">
+                          Local night-market tours, private chefs, airport chauffeurs & spa care
                         </p>
                       </div>
+
+                      <button
+                        type="button"
+                        aria-label="Explore offers and experiences"
+                        onClick={() => {
+                          setExplorerOnlyFavorites(false);
+                          setExplorerSort('recommended');
+                          setExplorerCollection({
+                            mode: 'experiences-services',
+                            title: 'Experiences & services in Kuala Lumpur',
+                          });
+                        }}
+                        className="sm:hidden w-7 h-7 rounded-full bg-slate-300/85 hover:bg-[#FF2E5B] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                      >
+                        <ArrowRight size={14} strokeWidth={2.5} />
+                      </button>
 
                       <div className="hidden sm:flex items-center gap-2 shrink-0 pt-0.5">
                         <button
@@ -1982,7 +1884,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     <div
                       ref={curatedCarouselRef}
                       data-lenis-prevent
-                      className="carousel-scroll flex gap-3.5 sm:gap-4 lg:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
+                      className="carousel-scroll flex gap-3 sm:gap-4 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pb-1"
                     >
                       {curatedExperiencesAndServices.map((item) => (
                         <ListingCard
@@ -2001,17 +1903,17 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     </div>
                   </section>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExplorerOnlyFavorites(false);
-                    setExplorerSort('recommended');
-                    setExplorerCollection({ mode: 'popular-kl', title: 'Explore more on QAAGA' });
-                  }}
-                  className="md:hidden w-full rounded-full bg-gradient-to-r from-[#FF385C] to-[#D90065] py-3.5 text-[14px] font-bold text-white shadow-[0_3px_12px_rgba(255,56,92,0.20)] active:scale-[0.99] transition-transform"
-                >
-                  see more
-                </button>
+
+                {/* MOBILE FULL-WIDTH CORAL-PINK CTA BUTTON */}
+                <div className="md:hidden pt-1">
+                  <Link
+                    href="/properties"
+                    prefetch={true}
+                    className="w-full h-12 rounded-full bg-[#FF2E5B] hover:bg-[#E61E4D] active:scale-[0.99] text-white text-[15px] font-bold flex items-center justify-center shadow-[0_6px_18px_rgba(255,46,91,0.28)] transition-all"
+                  >
+                    see more
+                  </Link>
+                </div>
               </>
             )}
           </>
@@ -2026,10 +1928,10 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
               <div>
                 <h1 className="text-2xl sm:text-[26px] font-bold text-slate-950 tracking-[-0.02em]">
                   {activeCategory === 'stay'
-                    ? 'Stays in Dhaka'
+                    ? 'Stays in Kuala Lumpur'
                     : activeCategory === 'experiences'
-                    ? 'Experiences in Dhaka'
-                    : 'Hospitality Services in Dhaka'}
+                    ? 'Experiences in Kuala Lumpur'
+                    : 'Hospitality Services in Kuala Lumpur'}
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">
                   {activeCategory === 'stay'
@@ -2138,15 +2040,15 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                 <BrandLogo branding={branding} variant="footer" />
               </button>
               <p className="leading-relaxed text-slate-500">
-                Stays, local experiences, and hospitality services across Dhaka —
-                from furnished Gulshan apartments to family stays in Uttara.
+                Stays, local experiences, and hospitality services across Kuala Lumpur —
+                from Bukit Bintang penthouses to Kampung Bahru skyline condos.
               </p>
             </div>
 
             <div className="space-y-2">
-              <p className="font-bold text-slate-900">Explore Dhaka</p>
+              <p className="font-bold text-slate-900">Explore Kuala Lumpur</p>
               <ul className="space-y-1.5">
-                {['Gulshan', 'Banani', 'Dhanmondi', 'Uttara', 'Mirpur'].map((hood) => (
+                {['Bukit Bintang', 'Kampung Bahru', 'KLCC', 'Mont Kiara'].map((hood) => (
                   <li key={hood}>
                     <button
                       type="button"
@@ -2206,11 +2108,6 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     Saved Wishlist ({wishlistIds.length})
                   </button>
                 </li>
-                <li>
-                  <Link href="/support" className="hover:text-[#C72B62] hover:underline">
-                    Help, Support & QAAGA Fee Payment
-                  </Link>
-                </li>
               </ul>
             </div>
 
@@ -2236,11 +2133,6 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                   </Link>
                 </li>
                 <li>
-                  <Link href="/staff/dashboard" className="hover:text-[#C72B62] hover:underline">
-                    QAAGA Staff Workspace
-                  </Link>
-                </li>
-                <li>
                   <button
                     type="button"
                     onClick={() => setIsHelpOpen(true)}
@@ -2252,19 +2144,13 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                 </li>
                 <li>
                   <Link
-                    href="/admin"
+                    href="/admin/dashboard"
                     prefetch={true}
                     className="inline-flex items-center gap-1 font-semibold text-slate-800 hover:text-[#C72B62] hover:underline"
                   >
                     <Shield size={13} className="text-[#C72B62]" />
                     <span>Admin Panel (Logo & Site)</span>
                   </Link>
-                </li>
-                <li>
-                  <Link href="/admin/roles" className="hover:text-[#C72B62] hover:underline">Role Management</Link>
-                </li>
-                <li>
-                  <Link href="/admin/payments" className="hover:text-[#C72B62] hover:underline">Payment Methods</Link>
                 </li>
               </ul>
             </div>
@@ -2276,7 +2162,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1 text-slate-700 font-semibold">
                 <Globe size={14} className="text-[#C72B62]" />
-                <span>English</span>
+                <span>English (US)</span>
               </span>
               <span aria-hidden="true">·</span>
               <div className="flex items-center gap-1">
@@ -2301,26 +2187,31 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       </footer>
 
       {/* =================================================================== */}
-      {/* MOBILE BOTTOM NAVIGATION BAR                                        */}
+      {/* MOBILE BOTTOM NAVIGATION BAR (Exact 5-icon photo layout)            */}
       {/* =================================================================== */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 grid h-[76px] grid-cols-5 items-center border-t border-slate-100 bg-white/95 px-5 pt-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.04)] backdrop-blur-xl"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/98 backdrop-blur-md border-t border-slate-100 h-16 px-3 grid grid-cols-5 items-center"
       >
+        {/* 1. Home */}
         <button
           type="button"
           aria-label="Home"
           onClick={handleResetHome}
-          className="flex h-12 items-center justify-center"
+          className="flex items-center justify-center min-w-[44px] min-h-[44px] cursor-pointer active:scale-95 transition-transform"
         >
-          <span className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
-            activeCategory === 'all' && !isTripsOpen && !isMessagesOpen && !isProfileOpen && !isAuthModalOpen
-              ? 'bg-[#FF385C] text-white shadow-[0_2px_8px_rgba(255,56,92,0.22)]'
-              : 'text-[#B8B8B8]'
-          }`}>
-            <Home size={25} strokeWidth={2.6} />
+          <span
+            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
+              activeCategory === 'all' && !isTripsOpen && !isMessagesOpen && !isProfileOpen && !isAuthModalOpen
+                ? 'bg-[#FF2E5B] text-white shadow-[0_4px_12px_rgba(255,46,91,0.28)]'
+                : 'bg-slate-200/80 text-slate-500'
+            }`}
+          >
+            <Home size={20} strokeWidth={2.2} />
           </span>
         </button>
+
+        {/* 2. Messages / Inbox */}
         <button
           type="button"
           aria-label="Messages"
@@ -2328,71 +2219,99 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
             setIsMessagesOpen(true);
             navigateTo('/messages');
           }}
-          className={`flex h-12 items-center justify-center ${
-            isMessagesOpen ? 'text-[#C72B62]' : 'text-[#D0D0D0]'
-          }`}
+          className="flex items-center justify-center min-w-[44px] min-h-[44px] cursor-pointer relative active:scale-95 transition-transform"
         >
-          <Mail size={27} strokeWidth={1.8} />
+          <div className="relative">
+            <Mail
+              size={25}
+              strokeWidth={1.9}
+              className={
+                isMessagesOpen
+                  ? 'text-[#FF2E5B]'
+                  : 'text-[#C9CBD0] hover:text-slate-400 transition-colors'
+              }
+            />
+            {threads.some((t) => t.unread) && (
+              <span className="absolute -top-0.5 -right-1 bg-[#FF2E5B] w-2.5 h-2.5 rounded-full ring-2 ring-white" />
+            )}
+          </div>
         </button>
+
+        {/* 3. Center '+' Host a Listing */}
         <button
           type="button"
-          aria-label="Create a listing"
+          aria-label="Host a listing"
           onClick={() => {
             setIsHostModalOpen(true);
             navigateTo('/host');
           }}
-          className="flex h-12 items-center justify-center active:scale-95 transition-transform"
+          className="flex items-center justify-center min-w-[44px] min-h-[44px] cursor-pointer active:scale-95 transition-transform"
         >
-          <span className="flex h-[50px] w-[50px] items-center justify-center rounded-full border-2 border-[#D5D5D5] bg-white text-[#FF385C] shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-            <Plus size={29} strokeWidth={2.1} />
+          <span className="w-11 h-11 rounded-full bg-white border border-slate-300 ring-2 ring-slate-200/80 shadow-[0_2px_10px_rgba(15,23,42,0.08)] flex items-center justify-center">
+            <Plus size={22} strokeWidth={2.5} className="text-[#FF2E5B]" />
           </span>
         </button>
+
+        {/* 4. Bookings */}
         <button
           type="button"
-          aria-label="Trips"
+          aria-label="Bookings"
           onClick={() => {
             setIsTripsOpen(true);
             navigateTo('/my-bookings');
           }}
-          className={`relative flex h-12 items-center justify-center ${
-            isTripsOpen ? 'text-[#C72B62]' : 'text-[#B8B8B8]'
-          }`}
+          className="flex items-center justify-center min-w-[44px] min-h-[44px] cursor-pointer relative active:scale-95 transition-transform"
         >
-          <ClipboardList size={28} strokeWidth={2.4} />
-          {bookings.length > 0 && (
-            <span className="absolute right-[calc(50%-17px)] top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C72B62] px-1 text-[9px] font-bold text-white">
-              {bookings.length}
-            </span>
-          )}
+          <div className="relative">
+            <ClipboardList
+              size={25}
+              strokeWidth={1.9}
+              className={
+                isTripsOpen
+                  ? 'text-[#FF2E5B]'
+                  : 'text-[#C9CBD0] hover:text-slate-400 transition-colors'
+              }
+            />
+            {bookings.length > 0 && (
+              <span className="absolute -top-1 -right-2 bg-[#FF2E5B] text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center ring-2 ring-white">
+                {bookings.length}
+              </span>
+            )}
+          </div>
         </button>
+
+        {/* 5. Profile */}
         <button
           type="button"
           aria-label="Profile"
           onClick={() => {
-            if (profile.email?.trim()) {
+            if (profile.verified) {
               setIsProfileOpen(true);
               navigateTo('/profile');
             } else {
-              setAuthIntent('guest');
               setIsAuthModalOpen(true);
               navigateTo('/login');
             }
           }}
-          className="flex h-12 items-center justify-center"
+          className="flex items-center justify-center min-w-[44px] min-h-[44px] cursor-pointer active:scale-95 transition-transform"
         >
-          {profile.email?.trim() && profile.avatarUrl ? (
-            <img
-              src={profile.avatarUrl}
-              alt={profile.fullName || 'Profile'}
-              className="h-12 w-12 rounded-full border border-[#D5D5D5] object-cover"
-            />
-          ) : (
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#B8B8B8] text-white">
-              {profile.email?.trim()
-                ? <span className="text-base font-semibold">{profile.fullName?.charAt(0)?.toUpperCase() || 'U'}</span>
-                : <User size={27} fill="white" strokeWidth={1.5} />}
-            </span>
-          )}
+          <span
+            className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden transition-colors ${
+              isAuthModalOpen || isProfileOpen
+                ? 'bg-[#FF2E5B] text-white shadow-[0_4px_12px_rgba(255,46,91,0.28)]'
+                : 'bg-[#C9CBD0] text-white'
+            }`}
+          >
+            {profile.avatarUrl ? (
+              <img
+                src={profile.avatarUrl}
+                alt={profile.fullName}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <User size={21} className="fill-white text-white" />
+            )}
+          </span>
         </button>
       </nav>
 
@@ -2496,15 +2415,13 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           bookings={bookings}
           formatPrice={formatPrice}
           onCancelBooking={async (id) => {
-            const saved = await updateBookingStatus(id, 'Cancelled', 'Cancelled by administrator');
-            if (!saved) {
-              showToast({ message: 'Reservation could not be cancelled.' });
+            const ok = await cancelBookingInDatabase(id);
+            if (!ok) {
+              showToast({ message: 'Unable to cancel reservation in Supabase.' });
               return;
             }
-            setBookings((prev) => prev.map((booking) =>
-              booking.id === id ? { ...booking, status: 'Cancelled' } : booking
-            ));
-            showToast({ message: 'Reservation cancelled.' });
+            setBookings((prev) => prev.filter((b) => b.id !== id));
+            showToast({ message: 'Reservation cancelled' });
           }}
           onOpenListingById={(listingId) => {
             const match = allListings.find((item) => item.id === listingId);
@@ -2559,24 +2476,21 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
               const saved = await saveUserProfileToDatabase(updated);
               setProfile(saved);
               showToast({ message: 'Account profile updated successfully' });
-            } catch (error: any) {
-              showToast({ message: error?.message || 'Profile could not be saved.' });
-              throw error;
+            } catch (err) {
+              showToast({
+                message:
+                  err instanceof Error
+                    ? err.message
+                    : 'Unable to update profile in Supabase.',
+              });
             }
           }}
           onLogout={async () => {
-            const supabase = getSupabase();
-            if (supabase) {
-              const { error } = await supabase.auth.signOut();
-              if (error) {
-                showToast({ message: 'Sign out failed. Please try again.' });
-                return;
-              }
-            }
+            await signOutFromSupabase();
             const guest: GuestProfile = {
               fullName: 'Guest User',
               email: '',
-              city: 'Dhaka',
+              city: 'Kuala Lumpur',
               verified: false,
               role: 'guest',
             };
@@ -2584,7 +2498,6 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
             setBookings([]);
             setThreads([]);
             setNotifications([]);
-            setWishlistIds([]);
             showToast({ message: 'Signed out successfully' });
             setIsProfileOpen(false);
             navigateTo('/');
@@ -2619,11 +2532,13 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
             navigateTo('/host');
           }}
           bookings={bookings}
-          onCancelBooking={(id) => {
+          onCancelBooking={async (id) => {
+            const ok = await cancelBookingInDatabase(id);
+            if (!ok) {
+              showToast({ message: 'Unable to cancel reservation in Supabase.' });
+              return;
+            }
             setBookings((prev) => prev.filter((b) => b.id !== id));
-            cancelBookingInDatabase(id).catch((err) =>
-              console.warn('Cancel booking sync notice:', err)
-            );
             showToast({ message: 'Reservation cancelled' });
           }}
           onClose={() => {
@@ -2639,7 +2554,6 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           isOpen={isAuthModalOpen}
           onClose={() => {
             setIsAuthModalOpen(false);
-            setAuthIntent('guest');
             navigateTo('/');
           }}
           branding={branding}
@@ -2647,7 +2561,6 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           onUpdateProfile={(updated) => {
             setProfile(updated);
           }}
-          preferredRole={authIntent}
           onOpenAdminModal={() => {
             setIsAdminOpen(true);
             navigateTo('/admin');

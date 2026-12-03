@@ -3,16 +3,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
+  AlertCircle,
   ArrowLeft,
   Calendar,
   Camera,
   CheckCircle2,
   Clock,
   CreditCard,
-  FileText,
   Home,
+  LogIn,
   LogOut,
-  Mail,
   MapPin,
   MessageSquare,
   Phone,
@@ -27,14 +27,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
-import { getSupabase } from '@/lib/supabaseClient';
 import { ListingImage } from '@/components/ListingCard';
+import { DashboardSkeleton } from '@/components/Skeletons';
 import {
   DEFAULT_BRANDING,
   GuestProfile,
   SiteBranding,
 } from '@/data/listings';
+import { getSupabase, isSupabaseConfigured } from '@/lib/supabaseClient';
 import {
+  getUserProfileFromDatabase,
   saveUserProfileToDatabase,
   getBookingsFromDatabase,
   cancelBookingInDatabase,
@@ -45,8 +47,8 @@ import {
   getPaymentProofs,
   PaymentProofRecord,
   uploadFileToSupabaseStorage,
-  uploadPrivateFileToSupabaseStorage,
   getNotificationsFromDatabase,
+  signOutFromSupabase,
 } from '@/lib/supabaseService';
 
 interface UserDashboardProps {
@@ -56,17 +58,17 @@ interface UserDashboardProps {
 export default function UserDashboard({
   branding = DEFAULT_BRANDING,
 }: UserDashboardProps) {
+  const [authState, setAuthState] = useState<'loading' | 'unauthenticated' | 'authenticated'>('loading');
+  const [actionError, setActionError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'bookings' | 'profile' | 'verification' | 'payments' | 'notifications'>('bookings');
   const [profile, setProfile] = useState<GuestProfile>({
-    fullName: '',
+    fullName: 'Guest User',
     email: '',
-    city: 'Dhaka',
-    role: 'guest',
+    city: 'Kuala Lumpur',
+    role: 'customer',
     verified: false,
     identity_status: 'unverified',
   });
-  const [authState, setAuthState] = useState<'checking' | 'authorized' | 'denied'>('checking');
-  const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [bookings, setBookings] = useState<any[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
   const [payments, setPayments] = useState<PaymentProofRecord[]>([]);
@@ -81,10 +83,9 @@ export default function UserDashboard({
 
   // Payment Upload Modal State
   const [selectedBookingForPayment, setSelectedBookingForPayment] = useState<any | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<string>('bkash');
+  const [paymentMethod, setPaymentMethod] = useState<string>('bank_transfer');
   const [paymentTxRef, setPaymentTxRef] = useState<string>('');
   const [paymentSlipUrl, setPaymentSlipUrl] = useState<string>('');
-  const [paymentSlipStorageRef, setPaymentSlipStorageRef] = useState<string>('');
   const [isUploadingSlip, setIsUploadingSlip] = useState<boolean>(false);
   const [isSubmittingPayment, setIsSubmittingPayment] = useState<boolean>(false);
   const [paymentSuccessMsg, setPaymentSuccessMsg] = useState<string>('');
@@ -94,9 +95,6 @@ export default function UserDashboard({
   const [docFrontUrl, setDocFrontUrl] = useState<string>('');
   const [docBackUrl, setDocBackUrl] = useState<string>('');
   const [docSelfieUrl, setDocSelfieUrl] = useState<string>('');
-  const [docFrontStorageRef, setDocFrontStorageRef] = useState<string>('');
-  const [docBackStorageRef, setDocBackStorageRef] = useState<string>('');
-  const [docSelfieStorageRef, setDocSelfieStorageRef] = useState<string>('');
   const [isUploadingDoc, setIsUploadingDoc] = useState<boolean>(false);
   const [isSubmittingDoc, setIsSubmittingDoc] = useState<boolean>(false);
   const [docSuccessMsg, setDocSuccessMsg] = useState<string>('');
@@ -112,137 +110,145 @@ export default function UserDashboard({
   // Profile Edit State
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
-  const [editCity, setEditCity] = useState('Dhaka');
+  const [editCity, setEditCity] = useState('Kuala Lumpur');
   const [editBio, setEditBio] = useState('');
   const [editAvatarUrl, setEditAvatarUrl] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileSavedToast, setProfileSavedToast] = useState(false);
 
-  // Restore identity only from a verified Supabase Auth session.
+  // Hydrate Profile & Data strictly from live Supabase Session
   useEffect(() => {
     let active = true;
 
-    const loadDashboard = async () => {
+    const loadAuthenticatedData = async () => {
       const supabase = getSupabase();
-      if (!supabase) {
+      if (!supabase || !isSupabaseConfigured()) {
         if (active) {
-          setAuthState('denied');
-          setDashboardError('Supabase authentication is not configured.');
+          setAuthState('unauthenticated');
+          setLoadingBookings(false);
+          setLoadingPayments(false);
         }
         return;
       }
 
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const session = sessionData.session;
-      if (sessionError || !session?.access_token || !session.user.email) {
-        if (active) setAuthState('denied');
-        return;
-      }
-
-      const { data: authData, error: authError } = await supabase.auth.getUser();
-      const currentEmail = authData.user?.email?.trim().toLowerCase();
-      if (authError || !currentEmail) {
-        if (active) setAuthState('denied');
-        return;
-      }
-
-      const headers = { Authorization: 'Bearer ' + session.access_token };
-      let response = await fetch(
-        '/api/auth/profile?email=' + encodeURIComponent(currentEmail),
-        { headers }
-      );
-      let result = await response.json().catch(() => ({}));
-
-      if (response.status === 404) {
-        const metadata = session.user.user_metadata || {};
-        const fallbackName = metadata.full_name || metadata.name || currentEmail.split('@')[0];
-        response = await fetch('/api/auth/profile', {
-          method: 'PUT',
-          headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fullName: String(fallbackName),
-            email: currentEmail,
-            city: 'Dhaka',
-            role: 'guest',
-          }),
-        });
-        result = await response.json().catch(() => ({}));
-      }
-
-      const account = result.profile;
-      if (!response.ok || !account || !['guest', 'customer', 'admin'].includes(account.role)) {
-        if (active) {
-          setAuthState('denied');
-          setDashboardError('This area is for signed-in customers. A host account should use the Host Dashboard.');
-        }
-        return;
-      }
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
 
       if (!active) return;
-      const restoredProfile: GuestProfile = {
-        ...account,
-        email: currentEmail,
-        city: account.city || 'Dhaka',
-        role: account.role,
-        verified: Boolean(account.verified),
-      };
-      setProfile(restoredProfile);
-      setEditName(restoredProfile.fullName || '');
-      setEditPhone(restoredProfile.phone || '');
-      setEditCity(restoredProfile.city || 'Dhaka');
-      setEditBio(restoredProfile.bio || '');
-      setEditAvatarUrl(restoredProfile.avatarUrl || '');
-      setAuthState('authorized');
 
+      if (!session?.user?.email) {
+        setAuthState('unauthenticated');
+        setLoadingBookings(false);
+        setLoadingPayments(false);
+        return;
+      }
+
+      const currentEmail = session.user.email.trim().toLowerCase();
+      setAuthState('authenticated');
       setLoadingBookings(true);
       setLoadingPayments(true);
-      const [bks, pays, idvs, notifs] = await Promise.all([
-        getBookingsFromDatabase(currentEmail),
-        getPaymentProofs(),
-        getIdentityVerifications(currentEmail),
-        getNotificationsFromDatabase(currentEmail),
-      ]);
 
-      if (!active) return;
-      setBookings(bks || []);
-      setPayments((pays || []).filter((item) => item.payerEmail?.toLowerCase() === currentEmail));
-      setVerifications(idvs || []);
-      setNotifications(notifs || []);
-      setLoadingBookings(false);
-      setLoadingPayments(false);
+      try {
+        const [p, bks, pays, idvs, notifs] = await Promise.all([
+          getUserProfileFromDatabase(currentEmail),
+          getBookingsFromDatabase(currentEmail),
+          getPaymentProofs(),
+          getIdentityVerifications(currentEmail),
+          getNotificationsFromDatabase(currentEmail),
+        ]);
+        if (!active) return;
+
+        const resolvedProfile: GuestProfile = p || {
+          fullName:
+            (session.user.user_metadata?.full_name as string) ||
+            currentEmail.split('@')[0],
+          email: currentEmail,
+          city: 'Kuala Lumpur',
+          role: 'customer',
+          verified: Boolean(session.user.email_confirmed_at),
+          identity_status: 'unverified',
+        };
+
+        setProfile(resolvedProfile);
+        setEditName(resolvedProfile.fullName || '');
+        setEditPhone(resolvedProfile.phone || '');
+        setEditCity(resolvedProfile.city || 'Kuala Lumpur');
+        setEditBio(resolvedProfile.bio || '');
+        setEditAvatarUrl(resolvedProfile.avatarUrl || '');
+
+        setBookings(bks || []);
+        const userPays = (pays || []).filter(
+          (r) => r.payerEmail.toLowerCase() === currentEmail
+        );
+        setPayments(userPays);
+        setVerifications(idvs || []);
+        setNotifications(notifs || []);
+      } catch (err) {
+        if (active) {
+          setActionError(
+            err instanceof Error ? err.message : 'Unable to load your Supabase dashboard data.'
+          );
+        }
+      } finally {
+        if (active) {
+          setLoadingBookings(false);
+          setLoadingPayments(false);
+        }
+      }
     };
 
-    loadDashboard().catch((error: any) => {
-      if (!active) return;
-      setAuthState('denied');
-      setDashboardError(error?.message || 'Unable to load your account dashboard.');
-      setLoadingBookings(false);
-      setLoadingPayments(false);
+    loadAuthenticatedData();
+
+    const supabase = getSupabase();
+    const authSub = supabase?.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
+        setAuthState('unauthenticated');
+        setBookings([]);
+        setPayments([]);
+        setVerifications([]);
+        setNotifications([]);
+      } else {
+        loadAuthenticatedData();
+      }
     });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      authSub?.data?.subscription?.unsubscribe();
+    };
   }, []);
 
+  const handleSignOut = async () => {
+    await signOutFromSupabase();
+    setAuthState('unauthenticated');
+    setBookings([]);
+    setPayments([]);
+    setVerifications([]);
+    setNotifications([]);
+  };
 
   // Save Profile Handler
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!profile.email) return;
+    setActionError(null);
     setIsSavingProfile(true);
-    const updated: GuestProfile = {
-      ...profile,
-      fullName: editName.trim() || profile.fullName,
-      phone: editPhone.trim() || undefined,
-      city: editCity.trim() || 'Dhaka',
-      bio: editBio.trim() || undefined,
-      avatarUrl: editAvatarUrl || undefined,
-    };
     try {
+      const updated: GuestProfile = {
+        ...profile,
+        fullName: editName.trim() || profile.fullName,
+        phone: editPhone.trim() || undefined,
+        city: editCity.trim() || 'Kuala Lumpur',
+        bio: editBio.trim() || undefined,
+        avatarUrl: editAvatarUrl || undefined,
+      };
       const saved = await saveUserProfileToDatabase(updated);
       setProfile(saved);
       setProfileSavedToast(true);
       setTimeout(() => setProfileSavedToast(false), 3000);
-    } catch (error: any) {
-      setDashboardError(error?.message || 'Profile could not be saved.');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Failed to save profile to Supabase.');
     } finally {
       setIsSavingProfile(false);
     }
@@ -252,49 +258,62 @@ export default function UserDashboard({
   const handleAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setActionError(null);
     try {
       const res = await uploadFileToSupabaseStorage(file, 'qaaga-avatars');
-      if (res.url) {
-        setEditAvatarUrl(res.url);
+      if (res.error || !res.url) {
+        setActionError(res.error || 'Avatar upload to Supabase Storage failed.');
+        return;
       }
+      setEditAvatarUrl(res.url);
     } catch (err) {
-      console.warn('Avatar upload failed:', err);
+      setActionError(err instanceof Error ? err.message : 'Avatar upload failed.');
     }
   };
 
   // Cancel Booking Handler
   const handleConfirmCancel = async () => {
     if (!cancelBookingId) return;
+    setActionError(null);
     setIsCancelling(true);
-    const saved = await cancelBookingInDatabase(cancelBookingId, cancelReason || 'Cancelled by guest');
-    if (!saved) {
-      setDashboardError('Booking cancellation failed. Please refresh and try again.');
+    try {
+      const ok = await cancelBookingInDatabase(
+        cancelBookingId,
+        cancelReason || 'Cancelled by guest'
+      );
+      if (!ok) {
+        setActionError('Unable to cancel booking in Supabase. Please try again.');
+        return;
+      }
+      setBookings((prev) =>
+        prev.map((b) =>
+          b.id === cancelBookingId
+            ? { ...b, status: 'Cancelled', cancellationReason: cancelReason }
+            : b
+        )
+      );
+      setCancelBookingId(null);
+      setCancelReason('');
+    } finally {
       setIsCancelling(false);
-      return;
     }
-    setBookings((prev) => prev.map((b) =>
-      b.id === cancelBookingId ? { ...b, status: 'Cancelled', cancellationReason: cancelReason } : b
-    ));
-    setIsCancelling(false);
-    setCancelBookingId(null);
-    setCancelReason('');
   };
 
   // Payment Slip Upload
   const handlePaymentSlipUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setActionError(null);
     setIsUploadingSlip(true);
     try {
-      const res = await uploadPrivateFileToSupabaseStorage(file, 'payment');
-      if (res.url && res.storageRef) {
-        setPaymentSlipUrl(res.url);
-        setPaymentSlipStorageRef(res.storageRef);
-      } else {
-        setDashboardError(res.error || 'Payment slip upload failed.');
+      const res = await uploadFileToSupabaseStorage(file, 'qaaga-listings');
+      if (res.error || !res.url) {
+        setActionError(res.error || 'Payment slip upload failed.');
+        return;
       }
-    } catch (err: any) {
-      setDashboardError(err?.message || 'Payment slip upload failed.');
+      setPaymentSlipUrl(res.url);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Slip upload error.');
     } finally {
       setIsUploadingSlip(false);
     }
@@ -303,69 +322,55 @@ export default function UserDashboard({
   // Submit Payment Proof
   const handleSubmitPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedBookingForPayment || !paymentSlipStorageRef) {
-      setDashboardError('Upload a payment proof image before submitting.');
-      return;
-    }
+    if (!selectedBookingForPayment || !paymentSlipUrl) return;
+    setActionError(null);
     setIsSubmittingPayment(true);
-    setDashboardError(null);
     try {
       const res = await submitPaymentProof({
         bookingId: selectedBookingForPayment.id,
         amount: selectedBookingForPayment.totalUsd,
         currency: 'USD',
         paymentMethod,
-        transactionReference: paymentTxRef.trim(),
-        proofImageUrl: paymentSlipStorageRef,
+        transactionReference: paymentTxRef.trim() || `TX-${Date.now().toString().slice(-6)}`,
+        proofImageUrl: paymentSlipUrl,
         payerName: profile.fullName,
         payerEmail: profile.email,
       });
-      if (!res) throw new Error('Payment proof could not be saved.');
+      if (!res) {
+        setActionError('Unable to record payment proof in Supabase. Ensure payment_records RLS permits authenticated inserts.');
+        return;
+      }
       setPayments((prev) => [res, ...prev]);
-      setPaymentSuccessMsg('Payment proof submitted. The host will review it.');
+      setPaymentSuccessMsg('Payment slip submitted successfully! The host will review and verify your booking.');
       setTimeout(() => {
         setPaymentSuccessMsg('');
         setSelectedBookingForPayment(null);
         setPaymentSlipUrl('');
-        setPaymentSlipStorageRef('');
         setPaymentTxRef('');
       }, 2500);
-    } catch (error: any) {
-      setDashboardError(error?.message || 'Payment proof could not be submitted.');
     } finally {
       setIsSubmittingPayment(false);
     }
   };
 
-
-  // ID Document Front Upload
+  // ID Document Upload
   const handleDocUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
     type: 'front' | 'back' | 'selfie'
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setActionError(null);
     setIsUploadingDoc(true);
     try {
-      const res = await uploadPrivateFileToSupabaseStorage(file, 'identity');
-      if (res.url && res.storageRef) {
-        if (type === 'front') {
-          setDocFrontUrl(res.url);
-          setDocFrontStorageRef(res.storageRef);
-        }
-        if (type === 'back') {
-          setDocBackUrl(res.url);
-          setDocBackStorageRef(res.storageRef);
-        }
-        if (type === 'selfie') {
-          setDocSelfieUrl(res.url);
-          setDocSelfieStorageRef(res.storageRef);
-        }
-      } else {
-        setDashboardError(res.error || 'Identity document upload failed.');
+      const res = await uploadFileToSupabaseStorage(file, 'qaaga-verifications');
+      if (res.error || !res.url) {
+        setActionError(res.error || 'Document upload to Supabase Storage failed.');
+        return;
       }
-    } catch (error: any) {
-      setDashboardError(error?.message || 'Identity document upload failed.');
+      if (type === 'front') setDocFrontUrl(res.url);
+      if (type === 'back') setDocBackUrl(res.url);
+      if (type === 'selfie') setDocSelfieUrl(res.url);
     } finally {
       setIsUploadingDoc(false);
     }
@@ -374,84 +379,97 @@ export default function UserDashboard({
   // Submit ID Verification
   const handleSubmitVerification = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!docFrontStorageRef) {
-      setDashboardError('Upload the front side of your identity document first.');
-      return;
-    }
+    if (!docFrontUrl || !profile.email) return;
+    setActionError(null);
     setIsSubmittingDoc(true);
-    setDashboardError(null);
     try {
       const res = await submitIdentityVerification({
         userEmail: profile.email,
         userName: profile.fullName,
         documentType: docType,
-        documentFrontUrl: docFrontStorageRef,
-        documentBackUrl: docBackStorageRef || undefined,
-        selfieUrl: docSelfieStorageRef || undefined,
+        documentFrontUrl: docFrontUrl,
+        documentBackUrl: docBackUrl || undefined,
+        selfieUrl: docSelfieUrl || undefined,
       });
-      if (!res) throw new Error('Identity verification could not be submitted.');
+      if (!res) {
+        setActionError('Unable to submit identity verification to Supabase. Please check connection and try again.');
+        return;
+      }
       setVerifications((prev) => [res, ...prev]);
       setProfile((prev) => ({ ...prev, identity_status: 'pending' }));
-      setDocSuccessMsg('Identity documents submitted for review.');
+      setDocSuccessMsg('Identity verification documents submitted! Our compliance team will review within 24 hours.');
       setTimeout(() => {
         setDocSuccessMsg('');
         setDocFrontUrl('');
         setDocBackUrl('');
         setDocSelfieUrl('');
-        setDocFrontStorageRef('');
-        setDocBackStorageRef('');
-        setDocSelfieStorageRef('');
       }, 3000);
-    } catch (error: any) {
-      setDashboardError(error?.message || 'Identity verification could not be submitted.');
     } finally {
       setIsSubmittingDoc(false);
     }
   };
 
-
   const isVerifiedUser = profile.verified || profile.identity_status === 'verified';
 
-  if (authState !== 'authorized') {
+  if (authState === 'loading') {
+    return <DashboardSkeleton />;
+  }
+
+  if (authState === 'unauthenticated') {
     return (
-      <main className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <section className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-8 text-center shadow-sm">
-          <Shield className="mx-auto h-10 w-10 text-slate-400" />
-          <h1 className="mt-4 text-xl font-bold text-slate-900">Customer Dashboard</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            {authState === 'checking' ? 'Checking your QAAGA account…' : (dashboardError || 'Sign in with your customer account to continue.')}
-          </p>
-          {authState === 'denied' && <Link href="/login" className="mt-5 inline-flex rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white">Sign in</Link>}
-          <Link href="/" className="mt-4 block text-sm text-slate-500">Back to marketplace</Link>
-        </section>
-      </main>
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-16 h-16 rounded-2xl bg-[#C72B62]/10 text-[#C72B62] flex items-center justify-center mb-4">
+          <LogIn size={28} />
+        </div>
+        <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+          Sign In to Access Your Customer Dashboard
+        </h1>
+        <p className="text-xs sm:text-sm text-slate-500 max-w-md mt-2">
+          {isSupabaseConfigured()
+            ? 'Authenticate with your QAAGA account to view real reservations, upload payment slips, and manage identity verification.'
+            : 'Supabase environment credentials are not configured yet. Sign-in requires NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.'}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
+          <Link
+            href="/"
+            prefetch={true}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition-colors"
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Marketplace</span>
+          </Link>
+          <Link
+            href="/login"
+            prefetch={true}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-bold transition-colors shadow-sm"
+          >
+            <LogIn size={14} />
+            <span>Sign In</span>
+          </Link>
+        </div>
+      </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {dashboardError && (
-        <div role="alert" className="mx-auto mt-4 w-full max-w-7xl px-4">
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{dashboardError}</div>
-        </div>
-      )}
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col overflow-x-hidden">
       {/* Top Bar Header */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <Link
               href="/"
               prefetch={true}
-              className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-slate-900 transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 transition-colors shrink-0"
             >
               <ArrowLeft size={16} />
-              <span>Back to Marketplace</span>
+              <span className="hidden sm:inline">Back to Marketplace</span>
             </Link>
-            <div className="h-5 w-px bg-slate-200" />
+            <div className="h-5 w-px bg-slate-200 shrink-0" />
             <BrandLogo branding={branding} variant="header" />
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
               href="/properties"
               prefetch={true}
@@ -460,7 +478,7 @@ export default function UserDashboard({
               <Search size={14} />
               <span>Find Apartments</span>
             </Link>
-            <div className="flex items-center gap-2 pl-2">
+            <div className="flex items-center gap-2 pl-1">
               {profile.avatarUrl ? (
                 <img
                   src={profile.avatarUrl}
@@ -483,12 +501,39 @@ export default function UserDashboard({
                 </span>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              title="Sign Out"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+            >
+              <LogOut size={14} />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
           </div>
         </div>
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-8">
+        {actionError && (
+          <div
+            role="alert"
+            className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-3"
+          >
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle size={16} className="shrink-0" />
+              <span>{actionError}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="text-rose-600 hover:text-rose-900 cursor-pointer shrink-0"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
         {/* Welcome Hero Card */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-4 sm:gap-6">
@@ -535,7 +580,7 @@ export default function UserDashboard({
                 )}
               </div>
               <p className="text-xs text-slate-500 mt-1">
-                {profile.email} · {profile.city || 'Dhaka'} · Customer Hub
+                {profile.email} · {profile.city || 'Kuala Lumpur'} · Customer Hub
               </p>
             </div>
           </div>
@@ -676,7 +721,7 @@ export default function UserDashboard({
                 </div>
                 <h3 className="text-sm font-bold text-slate-800">No active bookings found</h3>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-4">
-                  You haven&apos;t booked any furnished apartments yet. Explore available residences across Dhaka.
+                  You haven&apos;t booked any furnished apartments yet. Explore available residences in Kuala Lumpur.
                 </p>
                 <Link
                   href="/properties"
@@ -730,7 +775,7 @@ export default function UserDashboard({
                           </h3>
                           <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                             <MapPin size={13} className="text-slate-400" />
-                            <span>{bk.area || 'Dhaka'}</span>
+                            <span>{bk.area || 'Kuala Lumpur'}</span>
                           </p>
 
                           <div className="text-xs text-slate-600 mt-2 flex items-center gap-3 flex-wrap">
@@ -755,8 +800,8 @@ export default function UserDashboard({
                             onClick={() =>
                               setContactHostModal({
                                 hostName: bk.hostName || 'Furnished Apartment Host',
-                                hostEmail: bk.hostEmail || 'host@qaaga.com',
-                                hostPhone: '+60 12 345 6789',
+                                hostEmail: bk.hostEmail || undefined,
+                                hostPhone: bk.hostPhone || undefined,
                                 listingTitle: bk.title,
                               })
                             }
@@ -881,7 +926,7 @@ export default function UserDashboard({
                     type="text"
                     value={editCity}
                     onChange={(e) => setEditCity(e.target.value)}
-                    placeholder="Dhaka"
+                    placeholder="Kuala Lumpur"
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-[#C72B62]"
                   />
                 </div>
@@ -921,7 +966,7 @@ export default function UserDashboard({
               <div>
                 <h2 className="text-base font-bold text-slate-900">Government Identity Verification</h2>
                 <p className="text-xs text-slate-500">
-                  Complete identity verification to help protect guests and hosts.
+                  Required by Malaysian hospitality regulations to book furnished apartments
                 </p>
               </div>
             </div>
@@ -1195,10 +1240,8 @@ export default function UserDashboard({
                     onChange={(e) => setPaymentMethod(e.target.value)}
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
                   >
-                    <option value="bkash">bKash</option>
-                    <option value="nagad">Nagad</option>
-                    <option value="rocket">Rocket</option>
-                    <option value="bank_transfer">Bank Transfer (Bangladesh)</option>
+                    <option value="bank_transfer">Direct Bank Transfer (Maybank / CIMB / Public Bank)</option>
+                    <option value="tng_ewallet">Touch &apos;n Go eWallet</option>
                     <option value="wise">Wise (International Transfer)</option>
                     <option value="cash_checkin">Cash upon Check-in (Host approved)</option>
                   </select>
@@ -1213,7 +1256,7 @@ export default function UserDashboard({
                     required
                     value={paymentTxRef}
                     onChange={(e) => setPaymentTxRef(e.target.value)}
-                    placeholder="e.g. bKash TXN ID / Bank transaction reference"
+                    placeholder="e.g. MBB-987654321 / Wise-3498"
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold"
                   />
                 </div>
@@ -1323,13 +1366,17 @@ export default function UserDashboard({
                   <span className="text-slate-400">Host Name:</span>
                   <strong className="text-slate-900">{contactHostModal.hostName}</strong>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Direct Phone / WhatsApp:</span>
-                  <strong className="text-emerald-700 font-mono">{contactHostModal.hostPhone}</strong>
-                </div>
-                <div className="flex items-center justify-between">
+                {contactHostModal.hostPhone && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Direct Phone / WhatsApp:</span>
+                    <strong className="text-emerald-700 font-mono">{contactHostModal.hostPhone}</strong>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-400">Host Email:</span>
-                  <span className="text-slate-900 font-mono">{contactHostModal.hostEmail}</span>
+                  <span className="text-slate-900 font-mono break-all">
+                    {contactHostModal.hostEmail || 'Available in Messages'}
+                  </span>
                 </div>
               </div>
               <p className="text-[11px] text-slate-400 leading-relaxed">

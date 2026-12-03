@@ -1,38 +1,67 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createPublicServerSupabase } from '@/lib/supabaseServer';
+import { createServerAnonClient, getServerSupabaseEnv } from '@/lib/supabaseAuth.server';
+import { OtpSendSchema } from '@/lib/validations';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return NextResponse.json({ error: 'A valid email address is required.' }, { status: 400 });
+    const env = getServerSupabaseEnv();
+    if (!env.configured) {
+      return NextResponse.json(
+        {
+          error:
+            'Supabase authentication is not configured. Please set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.',
+          code: 'SUPABASE_NOT_CONFIGURED',
+        },
+        { status: 503 }
+      );
     }
 
-    const supabase = createPublicServerSupabase();
+    const body = await req.json().catch(() => null);
+    const parsed = OtpSendSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Valid email address is required.', details: parsed.error.format() },
+        { status: 422 }
+      );
+    }
+
+    const cleanEmail = parsed.data.email.toLowerCase();
+    const supabase = createServerAnonClient();
     if (!supabase) {
-      return NextResponse.json({ error: 'Authentication service is not configured.' }, { status: 503 });
+      return NextResponse.json(
+        { error: 'Supabase auth client unavailable.', code: 'SUPABASE_NOT_CONFIGURED' },
+        { status: 503 }
+      );
     }
 
     const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: true },
+      email: cleanEmail,
+      options: {
+        shouldCreateUser: true,
+        ...(env.siteUrl ? { emailRedirectTo: `${env.siteUrl}/auth/callback` } : {}),
+        data: {
+          full_name: parsed.data.fullName || cleanEmail.split('@')[0],
+          requested_role: parsed.data.role,
+        },
+      },
     });
 
     if (error) {
-      return NextResponse.json({ error: 'Unable to send verification email. Please try again.' }, { status: 502 });
+      return NextResponse.json(
+        { error: error.message || 'Failed to dispatch OTP via Supabase Auth.' },
+        { status: 400 }
+      );
     }
 
-    // Never return an OTP, test code, role, or account privilege to the browser.
     return NextResponse.json({
       success: true,
-      email,
-      message: 'If the address is eligible, a verification email has been sent.',
+      email: cleanEmail,
+      message: `A real 6-digit verification code has been emailed to ${cleanEmail}.`,
     });
-  } catch {
-    return NextResponse.json({ error: 'Unable to process the verification request.' }, { status: 400 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to dispatch OTP';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

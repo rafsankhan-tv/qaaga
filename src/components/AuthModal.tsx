@@ -6,40 +6,20 @@ import {
   Check,
   Loader2,
   ArrowLeft,
-  Shield,
-  Mail,
-  Phone,
-  User,
-  MapPin,
   Sparkles,
-  Camera,
   CheckCircle2,
-  ExternalLink,
+  AlertTriangle,
 } from 'lucide-react';
-import { SiteBranding, GuestProfile } from '@/data/listings';
+import { SiteBranding, GuestProfile, SUPER_ADMIN_EMAIL } from '@/data/listings';
 import { BrandLogo } from './BrandLogo';
 import {
+  getSiteUrl,
   getSupabase,
+  isSupabaseConfigured,
+  testSupabaseConnection,
+  SupabaseTestResult,
 } from '@/lib/supabaseClient';
-
-declare global {
-  interface Window {
-    google?: {
-      accounts: {
-        id: {
-          initialize: (config: {
-            client_id: string;
-            callback: (response: { credential?: string }) => void;
-          }) => void;
-          prompt: () => void;
-        };
-      };
-    };
-  }
-}
-
-const GOOGLE_WEB_CLIENT_ID =
-  '135829209048-df2r8snoh6q9el96s1n6an2fs8mtn3dp.apps.googleusercontent.com';
+import { saveUserProfileToDatabase } from '@/lib/supabaseService';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -49,43 +29,37 @@ interface AuthModalProps {
   onUpdateProfile: (updated: GuestProfile) => void;
   onShowToast: (toast: { message: string }) => void;
   onOpenAdminModal?: () => void;
-  preferredRole?: 'guest' | 'host';
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   branding,
-  profile,
   onUpdateProfile,
   onShowToast,
   onOpenAdminModal,
-  preferredRole = 'guest',
 }) => {
-  const [emailOrPhone, setEmailOrPhone] = useState('');
+  const [emailInput, setEmailInput] = useState('');
   const [step, setStep] = useState<'input' | 'otp' | 'complete_profile' | 'success'>('input');
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  // Profile completion fields
+  // Profile completion fields (admin role is never selectable by users)
   const [fullNameInput, setFullNameInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
-  const [cityInput, setCityInput] = useState('Dhaka');
-  const [roleInput, setRoleInput] = useState<'guest' | 'host'>('guest');
+  const [cityInput, setCityInput] = useState('Kuala Lumpur');
+  const [roleInput, setRoleInput] = useState<'customer' | 'host'>('customer');
   const [bioInput, setBioInput] = useState('');
   const [avatarIndex, setAvatarIndex] = useState(0);
 
-  const digitRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const [googleReady, setGoogleReady] = useState(false);
+  // Live Supabase Connection status
+  const [showConfig, setShowConfig] = useState(false);
+  const [testResult, setTestResult] = useState<SupabaseTestResult | null>(null);
+  const [testingConnection, setTestingConnection] = useState(false);
 
-  // Keep the hover highlight directly beneath the pointer.
-  const handlePrimaryButtonMouseMove = (event: React.MouseEvent<HTMLButtonElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty('--mouse-x', `${event.clientX - rect.left}px`);
-    event.currentTarget.style.setProperty('--mouse-y', `${event.clientY - rect.top}px`);
-  };
+  const digitRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const AVATAR_OPTIONS = [
     'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=160&q=80',
@@ -100,92 +74,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setStep('input');
       setOtpDigits(['', '', '', '', '', '']);
       setErrorMessage('');
-      setRoleInput(preferredRole);
+      testSupabaseConnection().then(setTestResult).catch(() => {});
     }
-  }, [isOpen, preferredRole]);
+  }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen) return;
-
-    let cancelled = false;
-
-    const mountGoogleButton = () => {
-      if (cancelled || !window.google?.accounts.id) return;
-
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_WEB_CLIENT_ID,
-        callback: async ({ credential }) => {
-          if (!credential) {
-            setErrorMessage('Google did not return a valid sign-in token. Please try again.');
-            return;
-          }
-
-          setLoading(true);
-          setErrorMessage('');
-          try {
-            const supabase = getSupabase();
-            if (!supabase) throw new Error('Authentication service is not configured.');
-
-            const { error } = await supabase.auth.signInWithIdToken({
-              provider: 'google',
-              token: credential,
-            });
-            if (error) throw error;
-
-            onShowToast({ message: 'Successfully signed in with Google.' });
-            onClose();
-          } catch (err: any) {
-            setErrorMessage(err?.message || 'Google sign-in failed. Please try again.');
-          } finally {
-            setLoading(false);
-          }
-        },
-      });
-
-      setGoogleReady(true);
-    };
-
-    if (window.google?.accounts.id) {
-      mountGoogleButton();
-    } else {
-      let script = document.getElementById('google-identity-services') as HTMLScriptElement | null;
-      const handleLoad = () => mountGoogleButton();
-      const handleError = () => {
-        if (!cancelled) setErrorMessage('Google sign-in could not load. Please refresh and try again.');
-      };
-
-      if (!script) {
-        script = document.createElement('script');
-        script.id = 'google-identity-services';
-        script.src = 'https://accounts.google.com/gsi/client';
-        script.async = true;
-        script.defer = true;
-        script.addEventListener('load', handleLoad, { once: true });
-        script.addEventListener('error', handleError, { once: true });
-        document.head.appendChild(script);
-      } else {
-        script.addEventListener('load', handleLoad, { once: true });
-        script.addEventListener('error', handleError, { once: true });
-      }
-    }
-
-    return () => {
-      cancelled = true;
-      setGoogleReady(false);
-    };
-  }, [isOpen, onClose, onShowToast]);
-
-  useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (resendCooldown > 0) {
-      timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000);
-    }
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000);
     return () => clearTimeout(timer);
   }, [resendCooldown]);
 
   if (!isOpen) return null;
 
-  const validateInput = (val: string) => {
+  const validateEmail = (val: string) => {
     const trimmed = val.trim();
     if (!trimmed) return 'Please enter your email address';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
@@ -197,51 +98,53 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleSendOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setErrorMessage('');
-    const err = validateInput(emailOrPhone);
+    const err = validateEmail(emailInput);
     if (err) {
       setErrorMessage(err);
       return;
     }
 
     setLoading(true);
-
-    const cleanTarget = emailOrPhone.trim().toLowerCase();
+    const cleanEmail = emailInput.trim().toLowerCase();
 
     try {
-      // 1. Trigger server-side OTP dispatcher
       const res = await fetch('/api/auth/otp/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanTarget }),
+        body: JSON.stringify({ email: cleanEmail }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
-      if (!res.ok || !data?.success) {
-        throw new Error(data?.error || 'Unable to send verification email.');
+      if (!res.ok) {
+        setLoading(false);
+        setErrorMessage(
+          data?.error || 'Unable to send verification code. Ensure Supabase Auth is configured.'
+        );
+        return;
       }
 
       setLoading(false);
       setStep('otp');
       setResendCooldown(30);
 
-      // Pre-populate name prediction for Complete Profile step
-      {
-        const prefix = cleanTarget.split('@')[0].replace(/[._-]/g, ' ');
-        const cap = prefix
-          .split(' ')
-          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-          .join(' ');
-        setFullNameInput(cap || 'Guest User');
-      }
+      const prefix = cleanEmail.split('@')[0].replace(/[._-]/g, ' ');
+      const cap = prefix
+        .split(' ')
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+      setFullNameInput(cap || 'Member');
 
       onShowToast({
-        message: `OTP verification code sent to ${cleanTarget}`,
+        message: data?.message || `Verification code sent to ${cleanEmail}`,
       });
 
       setTimeout(() => digitRefs.current[0]?.focus(), 120);
-    } catch (err: any) {
+    } catch (netErr: unknown) {
       setLoading(false);
-      setErrorMessage(err?.message || 'Unable to send verification email. Please try again.');
+      setErrorMessage(
+        netErr instanceof Error ? netErr.message : 'Network error sending OTP.'
+      );
     }
   };
 
@@ -288,35 +191,68 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     setLoading(true);
     setErrorMessage('');
-
-    const cleanTarget = emailOrPhone.trim();
-    let isVerified = false;
+    const cleanEmail = emailInput.trim().toLowerCase();
 
     try {
+      const res = await fetch('/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, code }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data?.session?.access_token) {
+        setLoading(false);
+        setErrorMessage(data?.error || 'Invalid or expired verification code.');
+        return;
+      }
+
       const supabase = getSupabase();
-      if (!supabase) throw new Error('Authentication service is not configured.');
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: cleanTarget,
-        token: code,
-        type: 'email',
-      });
-      if (!error && data?.user) isVerified = true;
-      else if (error) setErrorMessage('Invalid or expired verification code. Please try again.');
-    } catch {
-      setErrorMessage('Unable to verify the code. Please try again.');
-    }
+      if (supabase && data.session?.access_token && data.session?.refresh_token) {
+        await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+      }
 
-    if (isVerified) {
+      const verifiedProfile: GuestProfile = data.profile || {
+        fullName: fullNameInput || cleanEmail.split('@')[0],
+        email: cleanEmail,
+        city: 'Kuala Lumpur',
+        role: cleanEmail === SUPER_ADMIN_EMAIL.toLowerCase() ? 'admin' : 'customer',
+        verified: Boolean(data.verified),
+        status: 'active',
+      };
+
       setLoading(false);
 
-      // Standard user flow: transition to Complete Profile step!
+      if (verifiedProfile.role === 'admin') {
+        onUpdateProfile(verifiedProfile);
+        setStep('success');
+        onShowToast({ message: 'Admin session verified via Supabase Auth.' });
+        setTimeout(() => {
+          onClose();
+          onOpenAdminModal?.();
+        }, 900);
+        return;
+      }
+
+      if (verifiedProfile.fullName && verifiedProfile.fullName !== cleanEmail.split('@')[0]) {
+        onUpdateProfile(verifiedProfile);
+        setStep('success');
+        onShowToast({ message: `Signed in as ${verifiedProfile.fullName}` });
+        setTimeout(() => onClose(), 1000);
+        return;
+      }
+
+      setFullNameInput(verifiedProfile.fullName || cleanEmail.split('@')[0]);
       setStep('complete_profile');
-      onShowToast({
-        message: 'OTP verified! Now complete your profile details.',
-      });
-    } else {
+      onShowToast({ message: 'Email verified! Complete your profile details.' });
+    } catch (err: unknown) {
       setLoading(false);
-      setErrorMessage('Invalid verification code. Please check the code and try again.');
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Verification request failed.'
+      );
     }
   };
 
@@ -329,85 +265,66 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     setLoading(true);
     setErrorMessage('');
-
-    const finalEmail = emailOrPhone.trim().toLowerCase();
-    const completedProfile: GuestProfile = {
-      fullName: fullNameInput.trim(),
-      email: finalEmail,
-      city: cityInput.trim() || 'Dhaka',
-      phone: phoneInput.trim() || undefined,
-      role: roleInput,
-      bio: bioInput.trim() || undefined,
-      avatarUrl: AVATAR_OPTIONS[avatarIndex],
-      verified: true,
-      joinedDate: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
-      status: 'active',
-    };
+    const cleanEmail = emailInput.trim().toLowerCase();
 
     try {
-      const supabase = getSupabase();
-      if (!supabase) throw new Error('Authentication service is not configured.');
-
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
-      if (sessionError || !accessToken) {
-        throw new Error('Your login session has expired. Please verify your email again.');
-      }
-
-      const response = await fetch('/api/auth/profile', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify(completedProfile),
+      const savedProfile = await saveUserProfileToDatabase({
+        fullName: fullNameInput.trim(),
+        email: cleanEmail,
+        city: cityInput.trim() || 'Kuala Lumpur',
+        phone: phoneInput.trim() || undefined,
+        role: roleInput,
+        bio: bioInput.trim() || undefined,
+        avatarUrl: AVATAR_OPTIONS[avatarIndex],
+        verified: false,
+        status: 'active',
       });
-      const result = await response.json();
-
-      if (!response.ok || !result?.success) {
-        throw new Error(result?.error || 'Unable to save your profile. Please try again.');
-      }
-
-      const savedProfile: GuestProfile = {
-        ...completedProfile,
-        role: result.profile?.role === 'admin' ? 'admin' : result.profile?.role === 'host' ? 'host' : 'guest',
-        verified: Boolean(result.profile?.verified),
-      };
 
       onUpdateProfile(savedProfile);
       setLoading(false);
       setStep('success');
-      onShowToast({
-        message: `Profile complete! Welcome to qaaga.com, ${savedProfile.fullName}.`,
-      });
-
-      setTimeout(() => {
-        onClose();
-      }, 1500);
-    } catch (err: any) {
+      onShowToast({ message: `Welcome to qaaga.com, ${savedProfile.fullName}.` });
+      setTimeout(() => onClose(), 1200);
+    } catch (err: unknown) {
       setLoading(false);
-      setErrorMessage(err?.message || 'Unable to save your profile. Please try again.');
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to save profile to Supabase.'
+      );
     }
   };
 
-  const handleSocialLogin = async (provider: 'apple') => {
-    setLoading(true);
+  const handleSocialLogin = async (provider: 'google' | 'apple') => {
     setErrorMessage('');
     const supabase = getSupabase();
-    if (!supabase) {
-      setLoading(false);
-      setErrorMessage('Authentication service is not configured.');
+    if (!supabase || !isSupabaseConfigured()) {
+      setErrorMessage(
+        'OAuth login requires Supabase environment variables (NEXT_PUBLIC_SUPABASE_URL & NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).'
+      );
       return;
     }
+
+    setLoading(true);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: window.location.origin },
+      options: {
+        redirectTo: getSiteUrl() || undefined,
+      },
     });
     if (error) {
       setLoading(false);
       setErrorMessage(error.message);
     }
   };
+
+  const handleTestConnection = async () => {
+    setTestingConnection(true);
+    const result = await testSupabaseConnection();
+    setTestResult(result);
+    setTestingConnection(false);
+    onShowToast({ message: result.message });
+  };
+
+  const isConnected = Boolean(testResult?.connected);
 
   return (
     <div
@@ -418,7 +335,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         className="relative w-full max-w-[500px] bg-white rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.28)] border border-slate-100 overflow-hidden text-slate-900 transition-all p-6 sm:p-9 max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top-Right Close Button */}
         <button
           type="button"
           aria-label="Close"
@@ -428,7 +344,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <X size={19} />
         </button>
 
-        {/* Top Center: Website Official Brand Logo */}
         <div className="flex flex-col items-center justify-center pt-1 pb-3 text-center">
           <div className="flex items-center justify-center">
             <BrandLogo branding={branding} variant="header" />
@@ -441,21 +356,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {step === 'success' && 'Account verified!'}
           </h2>
 
+          {step === 'input' && (
+            <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-sm">
+              Enter your email to receive a one-time Supabase verification code.
+            </p>
+          )}
+
           {step === 'otp' && (
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              We sent a 6-digit code to{' '}
-              <span className="font-semibold text-slate-900">{emailOrPhone}</span>
+              Enter the 6-digit code emailed to{' '}
+              <span className="font-semibold text-slate-900">{emailInput}</span>
             </p>
           )}
 
           {step === 'complete_profile' && (
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Add your name and details to finalize your verified qaaga.com profile.
+              Add your name and details to finalize your qaaga.com profile.
             </p>
           )}
         </div>
 
-        {/* STEP 1: Phone / Email Input Form */}
         {step === 'input' && (
           <form onSubmit={handleSendOtp} className="space-y-4 pt-1">
             <div className="space-y-1.5 text-left">
@@ -465,10 +385,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="relative">
                 <input
                   id="qaaga-auth-input"
-                  type="text"
-                  value={emailOrPhone}
+                  type="email"
+                  value={emailInput}
                   onChange={(e) => {
-                    setEmailOrPhone(e.target.value);
+                    setEmailInput(e.target.value);
                     if (errorMessage) setErrorMessage('');
                   }}
                   placeholder="name@example.com"
@@ -481,27 +401,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 />
               </div>
               {errorMessage && (
-                <p className="text-xs text-red-600 font-medium px-1">{errorMessage}</p>
+                <p className="text-xs text-red-600 font-medium px-1 flex items-center gap-1">
+                  <AlertTriangle size={13} className="shrink-0" />
+                  <span>{errorMessage}</span>
+                </p>
               )}
             </div>
 
-            {/* Continue Button */}
             <button
               type="submit"
               disabled={loading}
-              onMouseMove={handlePrimaryButtonMouseMove}
-              className="qaaga-auth-primary w-full py-3.5 sm:py-4 rounded-xl text-white font-semibold text-base flex items-center justify-center cursor-pointer"
+              className="w-full py-3.5 sm:py-4 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] active:scale-[0.99] text-white font-semibold text-base transition-all shadow-[0_4px_16px_rgba(199,43,98,0.25)] flex items-center justify-center cursor-pointer disabled:opacity-60"
             >
-              {loading ? (
-                <span className="relative z-10 inline-flex items-center justify-center">
-                  <Loader2 size={20} className="animate-spin" />
-                </span>
-              ) : (
-                <span className="relative z-10">Continue</span>
-              )}
+              {loading ? <Loader2 size={20} className="animate-spin" /> : 'Continue'}
             </button>
 
-            {/* Divider */}
             <div className="relative flex items-center justify-center my-5">
               <div className="w-full border-t border-slate-200" />
               <span className="absolute bg-white px-3 text-xs text-slate-500 font-medium lowercase">
@@ -509,27 +423,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </span>
             </div>
 
-            {/* Social Login Buttons: Google & Apple */}
             <div className="grid grid-cols-2 gap-3.5">
               <button
                 type="button"
-                onClick={() => {
-                  if (!googleReady || !window.google?.accounts.id) {
-                    setErrorMessage('Google sign-in is still loading. Please try again in a moment.');
-                    return;
-                  }
-                  setErrorMessage('');
-                  window.google.accounts.id.prompt();
-                }}
-                disabled={loading}
-                className="w-full h-12 rounded-2xl border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-[0.98] disabled:opacity-60"
+                onClick={() => handleSocialLogin('google')}
+                className="w-full h-12 rounded-2xl border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-[0.98]"
                 aria-label="Continue with Google"
               >
-                <svg className="w-5 h-5" viewBox="0 0 48 48" aria-hidden="true">
-                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.96 46.98 31.8 46.98 24.55z" />
-                  <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.54 2.56 10.78l7.97-6.19z" />
-                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.92 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.97 6.19C6.51 42.62 14.62 48 24 48z" />
+                <svg className="w-5 h-5" viewBox="0 0 24 24">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                  />
                 </svg>
               </button>
 
@@ -545,13 +462,53 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </button>
             </div>
 
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+              {isConnected ? (
+                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  Supabase Auth Ready
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  {testResult?.configured ? 'Supabase Unreachable' : 'Supabase Not Configured'}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowConfig(!showConfig)}
+                className="text-[#C72B62] hover:underline cursor-pointer font-medium"
+              >
+                {showConfig ? 'Hide status' : 'Connection status'}
+              </button>
+            </div>
+
+            {showConfig && (
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-left space-y-2 text-xs">
+                <p className="font-semibold text-slate-800">Environment-Controlled Supabase Auth</p>
+                <p className="text-[11px] text-slate-600">
+                  Credentials are loaded strictly from server environment variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
+                </p>
+                <button
+                  type="button"
+                  onClick={handleTestConnection}
+                  disabled={testingConnection}
+                  className="px-3 py-1 bg-white border border-slate-300 hover:border-slate-400 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer"
+                >
+                  {testingConnection ? 'Testing...' : 'Test Live Connection'}
+                </button>
+                {testResult && (
+                  <p className={`text-[11px] font-medium ${testResult.connected ? 'text-emerald-600' : 'text-amber-700'}`}>
+                    {testResult.message}
+                  </p>
+                )}
+              </div>
+            )}
           </form>
         )}
 
-        {/* STEP 2: OTP Verification Screen */}
         {step === 'otp' && (
           <div className="space-y-4 pt-2 text-center">
-            {/* 6 Digit Input Boxes */}
             <div className="flex items-center justify-center gap-2 sm:gap-2.5">
               {otpDigits.map((digit, idx) => (
                 <input
@@ -574,24 +531,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <p className="text-xs text-red-600 font-medium">{errorMessage}</p>
             )}
 
-            {/* Verify Code Button */}
             <button
               type="button"
               onClick={() => handleVerifyOtp()}
               disabled={loading || otpDigits.some((d) => !d)}
-              onMouseMove={handlePrimaryButtonMouseMove}
-              className="qaaga-auth-primary w-full py-3.5 sm:py-4 rounded-xl text-white font-semibold text-base flex items-center justify-center cursor-pointer"
+              className="w-full py-3.5 sm:py-4 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] active:scale-[0.99] text-white font-semibold text-base transition-all shadow-[0_4px_16px_rgba(199,43,98,0.25)] flex items-center justify-center cursor-pointer disabled:opacity-50"
             >
-              {loading ? (
-                <span className="relative z-10 inline-flex items-center justify-center">
-                  <Loader2 size={20} className="animate-spin" />
-                </span>
-              ) : (
-                <span className="relative z-10">Verify Code &amp; Continue</span>
-              )}
+              {loading ? <Loader2 size={20} className="animate-spin" /> : 'Verify Code & Continue'}
             </button>
 
-            {/* Resend & Back actions */}
             <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
               <button
                 type="button"
@@ -606,20 +554,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="button"
                 disabled={resendCooldown > 0}
                 onClick={() => handleSendOtp()}
-                className={`qaaga-auth-resend ${resendCooldown > 0 ? 'is-disabled' : ''}`}
+                className={`font-semibold cursor-pointer ${
+                  resendCooldown > 0
+                    ? 'text-slate-400 cursor-not-allowed'
+                    : 'text-[#C72B62] hover:underline'
+                }`}
               >
-                <span className="relative z-10">
-                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
-                </span>
+                {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 3: Complete Profile Screen */}
         {step === 'complete_profile' && (
-          <form onSubmit={handleSaveCompletedProfile} className="space-y-4 pt-1 text-left animate-in fade-in">
-            {/* Avatar Selection */}
+          <form onSubmit={handleSaveCompletedProfile} className="space-y-4 pt-1 text-left">
             <div className="flex flex-col items-center justify-center pb-2">
               <div className="relative">
                 <img
@@ -648,18 +596,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             </div>
 
-            {/* Email (Read-only with Verified Badge) */}
             <div className="space-y-1">
               <label className="block text-xs font-semibold text-slate-700">Verified Email</label>
               <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700">
-                <span>{emailOrPhone}</span>
+                <span>{emailInput}</span>
                 <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-100/70 px-2 py-0.5 rounded-md text-[10px]">
                   <CheckCircle2 size={11} /> Verified
                 </span>
               </div>
             </div>
 
-            {/* Full Name */}
             <div className="space-y-1">
               <label htmlFor="qaaga-full-name" className="block text-xs font-semibold text-slate-700">
                 Full Name <span className="text-red-500">*</span>
@@ -669,13 +615,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="text"
                 value={fullNameInput}
                 onChange={(e) => setFullNameInput(e.target.value)}
-                placeholder="e.g. Rafsan Khan"
+                placeholder="Your full name"
                 required
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#C72B62] focus:ring-2 focus:ring-[#C72B62]/15 text-sm focus:outline-none"
               />
             </div>
 
-            {/* Phone & City row */}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label htmlFor="qaaga-phone" className="block text-xs font-semibold text-slate-700">
@@ -686,7 +631,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="tel"
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
-                  placeholder="+880 1711..."
+                  placeholder="+60 12..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#C72B62] focus:ring-2 focus:ring-[#C72B62]/15 text-sm focus:outline-none"
                 />
               </div>
@@ -700,19 +645,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="text"
                   value={cityInput}
                   onChange={(e) => setCityInput(e.target.value)}
-                  placeholder="Dhaka, KL..."
+                  placeholder="Kuala Lumpur"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#C72B62] focus:ring-2 focus:ring-[#C72B62]/15 text-sm focus:outline-none"
                 />
               </div>
             </div>
 
-            {/* Account Role */}
             <div className="space-y-1">
               <label className="block text-xs font-semibold text-slate-700">Primary Role</label>
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  { id: 'guest' as const, label: 'Guest', desc: 'Book stays' },
-                  { id: 'host' as const, label: 'Host', desc: 'List stays' },
+                  { id: 'customer' as const, label: 'Customer / Guest', desc: 'Book stays' },
+                  { id: 'host' as const, label: 'Property Host', desc: 'List apartments' },
                 ].map((r) => (
                   <button
                     key={r.id}
@@ -731,7 +675,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             </div>
 
-            {/* Bio / About */}
             <div className="space-y-1">
               <label htmlFor="qaaga-bio" className="block text-xs font-semibold text-slate-700">
                 About / Bio
@@ -750,39 +693,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <p className="text-xs text-red-600 font-medium">{errorMessage}</p>
             )}
 
-            {/* Save & Complete Button */}
             <button
               type="submit"
               disabled={loading || !fullNameInput.trim()}
-              onMouseMove={handlePrimaryButtonMouseMove}
-              className="qaaga-auth-primary w-full py-3.5 rounded-xl text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-3.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] active:scale-[0.99] text-white font-semibold text-sm transition-all shadow-[0_4px_16px_rgba(199,43,98,0.25)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {loading ? (
-                <span className="relative z-10 inline-flex items-center justify-center">
-                  <Loader2 size={18} className="animate-spin" />
-                </span>
+                <Loader2 size={18} className="animate-spin" />
               ) : (
-                <span className="relative z-10 inline-flex items-center justify-center gap-2">
+                <>
                   <Sparkles size={16} />
-                  <span>Complete Profile &amp; Enter QAAGA</span>
-                </span>
+                  <span>Complete Profile & Enter QAAGA</span>
+                </>
               )}
             </button>
           </form>
         )}
 
-        {/* STEP 4: Success Screen */}
         {step === 'success' && (
-          <div className="py-6 flex flex-col items-center justify-center text-center space-y-3 animate-in zoom-in-95 duration-200">
+          <div className="py-6 flex flex-col items-center justify-center text-center space-y-3">
             <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-inner">
               <Check size={32} strokeWidth={3} />
             </div>
-            <h3 className="text-xl font-bold text-slate-900">
-              Welcome to qaaga.com!
-            </h3>
+            <h3 className="text-xl font-bold text-slate-900">Welcome to qaaga.com!</h3>
             <p className="text-sm text-slate-600 max-w-xs">
-              Your profile has been created and verified via Supabase. You are now logged in as{' '}
-              <span className="font-semibold text-slate-900">{fullNameInput || 'Member'}</span>.
+              Your account is authenticated via Supabase. You are signed in as{' '}
+              <span className="font-semibold text-slate-900">{fullNameInput || emailInput}</span>.
             </p>
           </div>
         )}

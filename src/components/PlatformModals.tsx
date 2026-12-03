@@ -683,7 +683,9 @@ export const ProfileModal: React.FC<{
   const [email, setEmail] = useState(profile.email);
   const [city, setCity] = useState(profile.city);
   const [phone, setPhone] = useState(profile.phone || '');
-  const [role, setRole] = useState<'customer' | 'guest' | 'host' | 'admin'>(profile.role || 'guest');
+  const [role, setRole] = useState<'customer' | 'guest' | 'host'>(
+    profile.role === 'host' ? 'host' : profile.role === 'customer' ? 'customer' : 'guest'
+  );
   const [bio, setBio] = useState(profile.bio || '');
   const [avatarUrl, setAvatarUrl] = useState(profile.avatarUrl || '');
 
@@ -703,12 +705,12 @@ export const ProfileModal: React.FC<{
       email: email.trim(),
       city: city.trim() || 'Dhaka',
       phone: phone.trim() || undefined,
-      role,
+      role: profile.role === 'admin' ? 'admin' : role,
       bio: bio.trim() || undefined,
       avatarUrl: avatarUrl || undefined,
-      verified: true,
-      joinedDate: profile.joinedDate || 'Nov 2026',
-      status: 'active',
+      verified: Boolean(profile.verified),
+      joinedDate: profile.joinedDate,
+      status: profile.status || 'active',
     });
     onClose();
   };
@@ -829,9 +831,9 @@ export const ProfileModal: React.FC<{
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1">Account Role (RBAC)</label>
-            <div className="grid grid-cols-3 gap-2">
-              {(['guest', 'host', 'admin'] as const).map((r) => (
+            <label className="block text-xs font-bold text-slate-800 mb-1">Account Role</label>
+            <div className="grid grid-cols-2 gap-2">
+              {(['guest', 'host'] as const).map((r) => (
                 <button
                   key={r}
                   type="button"
@@ -848,13 +850,17 @@ export const ProfileModal: React.FC<{
             </div>
           </div>
 
-          {/* Supabase status badge */}
-          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs text-emerald-800">
+          {/* Account verification badge */}
+          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs text-slate-700">
             <span className="inline-flex items-center gap-1.5 font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              Supabase Auth & Database Connected
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  profile.verified ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+              {profile.verified ? 'Identity Verified' : 'Identity Verification Pending'}
             </span>
-            <span className="text-[10px] text-emerald-600 font-bold uppercase">Sync Active</span>
+            <span className="text-[10px] text-slate-500 font-bold uppercase">Supabase Sync</span>
           </div>
 
           <div className="flex items-center gap-2 pt-1">

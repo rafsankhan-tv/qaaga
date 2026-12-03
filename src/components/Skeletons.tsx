@@ -15,22 +15,29 @@ export const ListingCardSkeleton: React.FC<ListingCardSkeletonProps> = ({
   if (carouselItem) {
     if (variant === 'recent') {
       responsiveWidthClass =
-        'snap-start shrink-0 w-[calc((100%-36px)/3.25)] min-[540px]:w-[calc((100%-48px)/4.25)] sm:w-[calc((100%-60px)/5.25)] md:w-[calc((100%-80px)/6)] lg:w-[calc((100%-112px)/8)]';
+        'snap-start shrink-0 w-[calc((100%-30px)/3.25)] min-[540px]:w-[calc((100%-48px)/4.25)] sm:w-[calc((100%-60px)/5.25)] md:w-[calc((100%-80px)/6)] lg:w-[calc((100%-112px)/8)]';
     } else if (variant === 'wishlist') {
       responsiveWidthClass =
-        'snap-start shrink-0 w-[calc((100%-14px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-64px)/5)]';
+        'snap-start shrink-0 w-[calc((100%-12px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-64px)/5)]';
     } else {
       responsiveWidthClass =
-        'snap-start shrink-0 w-[calc((100%-14px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-64px)/5)] xl:w-[calc((100%-80px)/6)] 2xl:w-[calc((100%-100px)/7)]';
+        'snap-start shrink-0 w-[calc((100%-12px)/2)] min-[500px]:w-[calc((100%-28px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-64px)/5)] xl:w-[calc((100%-80px)/6)] 2xl:w-[calc((100%-100px)/7)]';
     }
   }
+
+  const frameShapeClass =
+    variant === 'recent'
+      ? 'aspect-square rounded-[14px] sm:aspect-[1.05/1] sm:rounded-[20px]'
+      : variant === 'wishlist'
+      ? 'aspect-[1.32/1] sm:aspect-[1.05/1] rounded-[14px] sm:rounded-[20px]'
+      : 'aspect-[1.05/1] rounded-[14px] sm:rounded-[20px]';
 
   return (
     <div
       aria-hidden="true"
-      className={`flex flex-col text-left rounded-[16px] sm:rounded-[20px] ${responsiveWidthClass}`}
+      className={`flex flex-col text-left rounded-[14px] sm:rounded-[20px] ${responsiveWidthClass}`}
     >
-      <div className="w-full aspect-[1.05/1] rounded-[16px] sm:rounded-[20px] qaaga-skeleton" />
+      <div className={`w-full ${frameShapeClass} qaaga-skeleton`} />
       <div className="pt-2 sm:pt-2.5 px-0.5 space-y-1.5">
         <div className="h-3.5 w-[78%] rounded-md qaaga-skeleton" />
         <div className="h-3 w-[56%] rounded-md qaaga-skeleton" />
@@ -44,18 +51,21 @@ export const CarouselSectionSkeleton: React.FC<{
   count?: number;
   variant?: 'recent' | 'wishlist' | 'default';
 }> = ({ titleWidth = 'w-48', count = 6, variant = 'wishlist' }) => (
-  <section aria-hidden="true" className="space-y-3.5">
+  <section aria-hidden="true" className="space-y-3">
     <div className="flex items-center justify-between gap-4">
       <div className="space-y-1.5">
-        <div className={`h-6 ${titleWidth} rounded-lg qaaga-skeleton`} />
-        <div className="h-3.5 w-60 rounded-md qaaga-skeleton" />
+        <div className={`h-5 sm:h-6 ${titleWidth} rounded-lg qaaga-skeleton`} />
+        <div className="hidden sm:block h-3.5 w-60 rounded-md qaaga-skeleton" />
       </div>
+      {variant !== 'recent' && (
+        <div className="sm:hidden w-7 h-7 rounded-full qaaga-skeleton shrink-0" />
+      )}
       <div className="hidden sm:flex items-center gap-2">
         <div className="w-8 h-8 rounded-full qaaga-skeleton" />
         <div className="w-8 h-8 rounded-full qaaga-skeleton" />
       </div>
     </div>
-    <div className="flex gap-3.5 sm:gap-4 overflow-hidden pb-1">
+    <div className="flex gap-2.5 sm:gap-4 overflow-hidden pb-1">
       {Array.from({ length: count }).map((_, i) => (
         <ListingCardSkeleton key={i} carouselItem={true} variant={variant} />
       ))}
