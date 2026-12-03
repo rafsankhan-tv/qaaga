@@ -150,3 +150,35 @@ USING (
    ))
   OR public.is_platform_admin()
 );
+
+
+-- Keep the privileged activation implementation outside the exposed public API schema.
+ALTER FUNCTION public.activate_my_host_profile(text, text, text, text, text)
+  SET SCHEMA private;
+ALTER FUNCTION private.activate_my_host_profile(text, text, text, text, text)
+  RENAME TO qaaga_activate_my_host_profile;
+
+REVOKE ALL ON FUNCTION private.qaaga_activate_my_host_profile(text, text, text, text, text)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.qaaga_activate_my_host_profile(text, text, text, text, text)
+  TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.activate_my_host_profile(
+  p_full_name text,
+  p_city text DEFAULT 'Kuala Lumpur',
+  p_phone text DEFAULT NULL,
+  p_bio text DEFAULT NULL,
+  p_avatar_url text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $function$
+  SELECT private.qaaga_activate_my_host_profile($1, $2, $3, $4, $5);
+$function$;
+
+REVOKE ALL ON FUNCTION public.activate_my_host_profile(text, text, text, text, text)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.activate_my_host_profile(text, text, text, text, text)
+  TO authenticated;
