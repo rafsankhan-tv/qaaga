@@ -45,6 +45,7 @@ import {
   uploadFileToSupabaseStorage,
   getUserProfileFromDatabase,
   saveUserProfileToDatabase,
+  activateHostProfileToDatabase,
   signOutFromSupabase,
   PaymentProofRecord,
   PropertyRecord,
@@ -184,7 +185,7 @@ export default function HostDashboard({
             currentEmail.split('@')[0],
           email: currentEmail,
           city: 'Kuala Lumpur',
-          role: 'customer',
+          role: 'guest',
           verified: Boolean(session.user.email_confirmed_at),
         };
         setHostProfile(resolved);
@@ -259,14 +260,13 @@ export default function HostDashboard({
     setActionError(null);
     setIsUpgradingRole(true);
     try {
-      const updated = await saveUserProfileToDatabase({
+      const updated = await activateHostProfileToDatabase({
         ...hostProfile,
         fullName: profileNameInput.trim(),
         city: profileCityInput.trim() || 'Kuala Lumpur',
         phone: profilePhoneInput.trim() || undefined,
         bio: profileBioInput.trim() || undefined,
         avatarUrl: profileAvatarInput.trim() || hostProfile.avatarUrl,
-        role: 'host',
       });
       setHostProfile(updated);
       setProfileNameInput(updated.fullName);
