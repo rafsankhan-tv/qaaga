@@ -576,11 +576,6 @@ export async function saveUserProfileToDatabase(profile: GuestProfile): Promise<
   invalidateServiceCache(`profile:${cleanEmail}`);
   invalidateServiceCache('users:all');
 
-  const safeRole =
-    profile.role === 'host' || profile.role === 'guest' || profile.role === 'customer'
-      ? profile.role
-      : 'customer';
-
   const res = await authFetch('/api/auth/profile', {
     method: 'PUT',
     body: JSON.stringify({
@@ -590,7 +585,6 @@ export async function saveUserProfileToDatabase(profile: GuestProfile): Promise<
       phone: profile.phone || '',
       bio: profile.bio || '',
       avatarUrl: profile.avatarUrl || '',
-      role: safeRole,
     }),
   });
 
@@ -599,6 +593,33 @@ export async function saveUserProfileToDatabase(profile: GuestProfile): Promise<
     throw new Error(payload?.error || `Failed to save profile (HTTP ${res.status})`);
   }
 
+  return payload.profile as GuestProfile;
+}
+
+
+export async function activateHostProfileToDatabase(
+  profile: GuestProfile
+): Promise<GuestProfile> {
+  const cleanEmail = profile.email.trim().toLowerCase();
+  if (!cleanEmail) throw new Error('Sign in before activating a Host profile.');
+
+  invalidateServiceCache(`profile:${cleanEmail}`);
+  invalidateServiceCache('users:all');
+
+  const res = await authFetch('/api/auth/host/activate', {
+    method: 'POST',
+    body: JSON.stringify({
+      fullName: profile.fullName,
+      city: profile.city || 'Kuala Lumpur',
+      phone: profile.phone || '',
+      bio: profile.bio || '',
+      avatarUrl: profile.avatarUrl || '',
+    }),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload?.profile) {
+    throw new Error(payload?.error || `Failed to activate Host profile (HTTP ${res.status})`);
+  }
   return payload.profile as GuestProfile;
 }
 
