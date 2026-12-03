@@ -9,25 +9,17 @@ export async function POST(req: NextRequest) {
     const env = getServerSupabaseEnv();
     if (!env.configured) {
       return NextResponse.json(
-        {
-          error:
-            'Supabase authentication is not configured. Please set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.',
-          code: 'SUPABASE_NOT_CONFIGURED',
-        },
+        { error: 'Supabase authentication is not configured.', code: 'SUPABASE_NOT_CONFIGURED' },
         { status: 503 }
       );
     }
 
-    const body = await req.json().catch(() => null);
-    const parsed = OtpSendSchema.safeParse(body);
+    const parsed = OtpSendSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Valid email address is required.', details: parsed.error.format() },
-        { status: 422 }
-      );
+      return NextResponse.json({ error: 'Valid email address is required.' }, { status: 422 });
     }
 
-    const cleanEmail = parsed.data.email.toLowerCase();
+    const cleanEmail = parsed.data.email.trim().toLowerCase();
     const supabase = createServerAnonClient();
     if (!supabase) {
       return NextResponse.json(
@@ -36,6 +28,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Signup role is never accepted from the browser. New accounts are always guests.
     const { error } = await supabase.auth.signInWithOtp({
       email: cleanEmail,
       options: {
@@ -43,14 +36,14 @@ export async function POST(req: NextRequest) {
         ...(env.siteUrl ? { emailRedirectTo: `${env.siteUrl}/auth/callback` } : {}),
         data: {
           full_name: parsed.data.fullName || cleanEmail.split('@')[0],
-          requested_role: parsed.data.role,
+          requested_role: 'guest',
         },
       },
     });
 
     if (error) {
       return NextResponse.json(
-        { error: error.message || 'Failed to dispatch OTP via Supabase Auth.' },
+        { error: error.message || 'Failed to send a sign-in email.' },
         { status: 400 }
       );
     }
@@ -58,10 +51,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       email: cleanEmail,
-      message: `A real 6-digit verification code has been emailed to ${cleanEmail}.`,
+      message: `Check your email for the QAAGA sign-in code or link: ${cleanEmail}`,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to dispatch OTP';
+    const message = err instanceof Error ? err.message : 'Failed to send sign-in email';
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
