@@ -26,7 +26,6 @@ const optionalSafeAssetUrlSchema = z
 
 export const OtpSendSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address'),
-  role: z.enum(['customer', 'guest', 'host']).optional().default('customer'),
   fullName: z.string().trim().max(80).optional(),
 });
 
@@ -37,7 +36,14 @@ export const OtpVerifySchema = z.object({
     .trim()
     .regex(/^\d{6,8}$/, 'Verification code must be 6 to 8 digits'),
   fullName: z.string().trim().max(80).optional(),
-  role: z.enum(['customer', 'guest', 'host']).optional().default('customer'),
+});
+
+export const HostActivationSchema = z.object({
+  fullName: z.string().trim().min(2).max(80),
+  city: z.string().trim().min(2).max(60),
+  phone: z.string().trim().max(30).optional().or(z.literal('')),
+  bio: z.string().trim().max(600).optional().or(z.literal('')),
+  avatarUrl: optionalSafeAssetUrlSchema.optional().default(''),
 });
 
 export const ListingSchema = z.object({
@@ -147,7 +153,6 @@ export const ProfileSchema = z.object({
   bio: z.string().trim().max(600).optional().or(z.literal('')),
   avatarUrl: optionalSafeAssetUrlSchema.optional().default(''),
   emergencyContact: z.string().trim().max(120).optional().or(z.literal('')),
-  role: z.enum(['customer', 'guest', 'host']).default('customer'),
 });
 
 export const AdminUserUpdateSchema = z.object({
