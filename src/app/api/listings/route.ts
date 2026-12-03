@@ -314,6 +314,12 @@ export async function PATCH(req: NextRequest) {
     if (!existing) {
       return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
     }
+    if (!auth.ctx.isAdmin && auth.ctx.role !== 'host') {
+      return NextResponse.json(
+        { error: 'Only active Host accounts can update listings.' },
+        { status: 403 }
+      );
+    }
     if (
       String(existing.host_email || '').toLowerCase() !== auth.ctx.email &&
       !auth.ctx.isAdmin
@@ -405,6 +411,12 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Listing not found.' }, { status: 404 });
   }
 
+  if (!auth.ctx.isAdmin && auth.ctx.role !== 'host') {
+    return NextResponse.json(
+      { error: 'Only active Host accounts can delete listings.' },
+      { status: 403 }
+    );
+  }
   if (
     String(existing.host_email || '').toLowerCase() !== auth.ctx.email &&
     !auth.ctx.isAdmin
