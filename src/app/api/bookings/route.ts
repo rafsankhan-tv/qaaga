@@ -23,6 +23,7 @@ function mapBookingRow(row: Record<string, unknown>) {
     nights: Number(row.nights) || 1,
     guests: Number(row.guests) || 1,
     totalUsd: Number(row.total_usd) || 0,
+    specialRequests: row.special_requests ? String(row.special_requests) : undefined,
     status: String(row.status || 'Pending'),
   };
 }
@@ -34,6 +35,14 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const emailParam = searchParams.get('email')?.trim().toLowerCase();
   const hostEmailParam = searchParams.get('hostEmail')?.trim().toLowerCase();
+  const simpleEmailRe = /^[^\s@,()]+@[^\s@,()]+\.[^\s@,()]+$/;
+
+  if (emailParam && !simpleEmailRe.test(emailParam)) {
+    return NextResponse.json({ error: 'Invalid email filter.' }, { status: 400 });
+  }
+  if (hostEmailParam && !simpleEmailRe.test(hostEmailParam)) {
+    return NextResponse.json({ error: 'Invalid hostEmail filter.' }, { status: 400 });
+  }
 
   if (emailParam && emailParam !== auth.ctx.email && !auth.ctx.isAdmin) {
     return NextResponse.json(
@@ -105,42 +114,149 @@ export async function POST(req: NextRequest) {
     }
 
     const b = validated.data;
-    const db = auth.ctx.adminClient || auth.ctx.client;
     const propertyId = b.propertyId || b.listingId;
 
     const todayIso = new Date().toISOString().split('T')[0];
     const checkIn = b.checkIn || todayIso;
-    const checkOutDate = new Date(`${checkIn}T00:00:00Z`);
-    checkOutDate.setUTCDate(checkOutDate.getUTCDate() + Math.max(1, b.nights));
-    const checkOut = b.checkOut || checkOutDate.toISOString().split('T')[0];
+    const checkOutDefault = new Date(`${checkIn}T00:00:00Z`);
+    checkOutDefault.setUTCDate(checkOutDefault.getUTCDate() + Math.max(1, b.nights));
+    const checkOut = b.checkOut || checkOutDefault.toISOString().split('T')[0];
 
-    if (checkOut <= checkIn) {
+    const checkInMs = new Date(`${checkIn}T00:00:00Z`).getTime();
+    const checkOutMs = new Date(`${checkOut}T00:00:00Z`).getTime();
+    if (!Number.isFinite(checkInMs) || !Number.isFinite(checkOutMs) || checkOutMs <= checkInMs) {
       return NextResponse.json(
         { error: 'Check-out date must be after check-in date.' },
         { status: 422 }
       );
     }
 
-    // Look up authoritative host email if property exists
-    const { data: propertyRow } = await db
+    const actualNights = Math.round((checkOutMs - checkInMs) / 86400000);
+    if (actualNights < 1 || actualNights > 90) {
+      return NextResponse.json(
+        { error: 'Bookings must be between 1 and 90 nights.' },
+        { status: 422 }
+      );
+    }
+
+    // Without service-role credentials, use the hardened SECURITY DEFINER RPC
+    if (!auth.ctx.adminClient) {
+      const { data: rpcResult, error: rpcError } = await auth.ctx.client.rpc(
+        'create_booking_request',
+        {
+          p_listing_id: propertyId,
+          p_check_in: checkIn,
+          p_check_out: checkOut,
+          p_guests: b.guests,
+          p_special_requests: b.specialRequests?.trim() || null,
+        }
+      );
+
+      if (rpcError || !rpcResult) {
+        const msg = rpcError?.message || 'Failed to create booking request';
+        const isConflict =
+          msg.toLowerCase().includes('no longer available') ||
+          msg.toLowerCase().includes('overlap') ||
+          msg.toLowerCase().includes('conflict');
+        return NextResponse.json(
+          { error: msg, code: isConflict ? 'DATE_CONFLICT' : 'BOOKING_REJECTED' },
+          { status: isConflict ? 409 : 422 }
+        );
+      }
+
+      const rpcObj = rpcResult as Record<string, unknown>;
+      const savedBookingId = String(rpcObj.id || '');
+      const { data: savedRow } = savedBookingId
+        ? await auth.ctx.client.from('bookings').select('*').eq('id', savedBookingId).maybeSingle()
+        : { data: null };
+
+      const bookingPayload = savedRow
+        ? mapBookingRow(savedRow as Record<string, unknown>)
+        : {
+            id: savedBookingId,
+            confirmationCode: String(rpcObj.confirmationCode || b.confirmationCode),
+            listingId: String(rpcObj.listingId || propertyId),
+            propertyId: String(rpcObj.listingId || propertyId),
+            title: b.title,
+            area: b.area,
+            image: b.image,
+            guestEmail: auth.ctx.email,
+            guestName: b.guestName || auth.ctx.fullName,
+            hostEmail: '',
+            hostName: b.hostName,
+            checkIn: String(rpcObj.checkInDate || checkIn),
+            checkOut: String(rpcObj.checkOutDate || checkOut),
+            checkInLabel: b.checkInLabel,
+            nights: Number(rpcObj.nights) || actualNights,
+            guests: Number(rpcObj.guests) || b.guests,
+            totalUsd: Number(rpcObj.totalUsd) || b.totalUsd,
+            specialRequests: b.specialRequests || undefined,
+            status: String(rpcObj.status || 'Pending'),
+          };
+
+      return NextResponse.json({ success: true, booking: bookingPayload }, { status: 201 });
+    }
+
+    const db = auth.ctx.adminClient;
+
+    // Look up authoritative property record
+    const { data: propertyRow, error: propError } = await db
       .from('properties')
-      .select('id, host_email, host_name')
+      .select(
+        'id, title, area, city, image, host_email, host_name, status, max_guests, two_night_price_usd, price_daily'
+      )
       .eq('id', propertyId)
       .maybeSingle();
 
+    if (propError) {
+      return NextResponse.json({ error: propError.message }, { status: 500 });
+    }
+
+    if (!propertyRow || propertyRow.status !== 'active') {
+      return NextResponse.json(
+        { error: 'This property is not currently available for booking.' },
+        { status: 422 }
+      );
+    }
+
     const resolvedHostEmail =
-      (typeof propertyRow?.host_email === 'string' && propertyRow.host_email.toLowerCase()) ||
-      b.hostEmail?.toLowerCase() ||
-      '';
+      typeof propertyRow.host_email === 'string' ? propertyRow.host_email.trim().toLowerCase() : '';
+
+    if (!auth.ctx.isAdmin && resolvedHostEmail && resolvedHostEmail === auth.ctx.email) {
+      return NextResponse.json(
+        { error: 'You cannot reserve your own property listing.' },
+        { status: 422 }
+      );
+    }
+
+    const maxCapacity = Number(propertyRow.max_guests) || 1;
+    if (b.guests > maxCapacity) {
+      return NextResponse.json(
+        { error: `Guest count exceeds maximum property capacity (${maxCapacity}).` },
+        { status: 422 }
+      );
+    }
+
+    const baseTwoNight =
+      Number(propertyRow.two_night_price_usd) ||
+      (Number(propertyRow.price_daily) ? Number(propertyRow.price_daily) * 2 : 0);
+    if (baseTwoNight <= 0) {
+      return NextResponse.json(
+        { error: 'This property does not have a valid nightly rate configured.' },
+        { status: 422 }
+      );
+    }
+    const authoritativeTotalUsd = Math.round((baseTwoNight / 2) * actualNights * 100) / 100;
 
     // Check overlapping active bookings
     const { data: conflicts, error: conflictErr } = await db
       .from('bookings')
-      .select('id, check_in, check_out, status')
+      .select('id')
       .eq('property_id', propertyId)
       .in('status', ['Pending', 'Confirmed', 'Accepted'])
       .lt('check_in', checkOut)
-      .gt('check_out', checkIn);
+      .gt('check_out', checkIn)
+      .limit(1);
 
     if (conflictErr) {
       return NextResponse.json({ error: conflictErr.message }, { status: 500 });
@@ -163,7 +279,8 @@ export async function POST(req: NextRequest) {
       .eq('property_id', propertyId)
       .eq('is_available', false)
       .gte('date', checkIn)
-      .lt('date', checkOut);
+      .lt('date', checkOut)
+      .limit(1);
 
     if (Array.isArray(blockedDates) && blockedDates.length > 0) {
       return NextResponse.json(
@@ -177,6 +294,7 @@ export async function POST(req: NextRequest) {
 
     const customerEmail = auth.ctx.isAdmin ? b.guestEmail.toLowerCase() : auth.ctx.email;
     const customerName = b.guestName || auth.ctx.fullName;
+    const safeArea = [propertyRow.area, propertyRow.city].filter(Boolean).join(', ') || b.area;
 
     const { data, error } = await db
       .from('bookings')
@@ -190,26 +308,31 @@ export async function POST(req: NextRequest) {
         customer_name: customerName,
         guest_name: customerName,
         host_email: resolvedHostEmail,
-        host_name: (typeof propertyRow?.host_name === 'string' && propertyRow.host_name) || b.hostName,
-        title: b.title,
-        area: b.area,
-        image: b.image,
+        host_name: (typeof propertyRow.host_name === 'string' && propertyRow.host_name) || b.hostName,
+        title: String(propertyRow.title || b.title),
+        area: safeArea,
+        image: String(propertyRow.image || b.image),
         check_in: checkIn,
         check_out: checkOut,
-        check_in_label: b.checkInLabel,
-        nights: b.nights,
+        check_in_label: b.checkInLabel || `${checkIn} – ${checkOut}`,
+        nights: actualNights,
         guests: b.guests,
-        total_usd: b.totalUsd,
+        total_usd: authoritativeTotalUsd,
         special_requests: b.specialRequests || null,
-        status: b.status || 'Pending',
+        status: auth.ctx.isAdmin ? b.status || 'Pending' : 'Pending',
       })
       .select('*')
       .single();
 
     if (error || !data) {
+      const msg = error?.message || 'Failed to insert booking';
+      const isConflict =
+        error?.code === '23P01' ||
+        msg.toLowerCase().includes('exclusion') ||
+        msg.toLowerCase().includes('overlap');
       return NextResponse.json(
-        { error: error?.message || 'Failed to insert booking' },
-        { status: 500 }
+        { error: isConflict ? 'Selected dates are already reserved.' : msg },
+        { status: isConflict ? 409 : 500 }
       );
     }
 

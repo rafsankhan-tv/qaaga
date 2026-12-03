@@ -1,5 +1,29 @@
 import { z } from 'zod';
 
+const safeAssetUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2048)
+  .refine(
+    (val) =>
+      val.startsWith('/') ||
+      /^https?:\/\//i.test(val),
+    { message: 'Image URL must be an https/http URL or relative / path.' }
+  );
+
+const optionalSafeAssetUrlSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine(
+    (val) =>
+      val === '' ||
+      val.startsWith('/') ||
+      /^https?:\/\//i.test(val),
+    { message: 'Avatar URL must be an https/http URL or relative / path.' }
+  );
+
 export const OtpSendSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address'),
   role: z.enum(['customer', 'guest', 'host']).optional().default('customer'),
@@ -34,8 +58,8 @@ export const ListingSchema = z.object({
   rating: z.union([z.string(), z.number()]).optional().default('5.0'),
   reviewsCount: z.number().int().nonnegative().default(0),
   guestFavorite: z.boolean().default(false),
-  image: z.string().trim().min(1, 'A primary image URL is required'),
-  gallery: z.array(z.string().trim().min(1)).default([]),
+  image: safeAssetUrlSchema,
+  gallery: z.array(safeAssetUrlSchema).default([]),
   maxGuests: z.number().int().min(1).max(30).default(2),
   bedrooms: z.string().trim().min(1).max(40).default('1 bedroom'),
   bathrooms: z.number().int().min(1).max(20).optional().default(1),
@@ -52,6 +76,10 @@ export const ListingSchema = z.object({
       pool: z.boolean().default(false),
       gym: z.boolean().default(false),
       parking: z.boolean().default(false),
+      washer: z.boolean().optional(),
+      security: z.boolean().optional(),
+      tv: z.boolean().optional(),
+      balcony: z.boolean().optional(),
     })
     .optional(),
   description: z.string().max(4000).default(''),
@@ -71,7 +99,7 @@ export const BookingSchema = z.object({
   guestName: z.string().trim().min(1, 'Guest name is required').max(100),
   title: z.string().trim().min(1).max(200),
   area: z.string().trim().min(1).max(120),
-  image: z.string().trim().min(1),
+  image: safeAssetUrlSchema,
   checkIn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid check-in date format').optional(),
   checkOut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid check-out date format').optional(),
   checkInLabel: z.string().trim().min(1).max(120),
@@ -117,7 +145,7 @@ export const ProfileSchema = z.object({
   city: z.string().trim().min(2).max(60).default('Kuala Lumpur'),
   phone: z.string().trim().max(30).optional().or(z.literal('')),
   bio: z.string().trim().max(600).optional().or(z.literal('')),
-  avatarUrl: z.string().trim().optional().or(z.literal('')),
+  avatarUrl: optionalSafeAssetUrlSchema.optional().default(''),
   emergencyContact: z.string().trim().max(120).optional().or(z.literal('')),
   role: z.enum(['customer', 'guest', 'host']).default('customer'),
 });

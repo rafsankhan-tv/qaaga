@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Globe,
   Home,
+  ImagePlus,
   LogOut,
   Mail,
   MapPin,
@@ -32,6 +34,7 @@ import {
   SiteBranding,
 } from '@/data/listings';
 import { BrandLogo } from './BrandLogo';
+import { uploadFileToSupabaseStorage } from '@/lib/supabaseService';
 
 export interface UserProfileModalProps {
   branding: SiteBranding;
@@ -76,6 +79,9 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     profile.role === 'host' ? 'host' : profile.role === 'customer' ? 'customer' : 'guest'
   );
   const [formAvatar, setFormAvatar] = useState(profile.avatarUrl || '');
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarUploadError, setAvatarUploadError] = useState('');
+  const [isActivatingHost, setIsActivatingHost] = useState(false);
 
   const AVATAR_OPTIONS = [
     'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
@@ -84,6 +90,25 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=200&q=80',
     'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
   ];
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAvatarUploadError('');
+    setIsUploadingAvatar(true);
+    try {
+      const res = await uploadFileToSupabaseStorage(file, 'qaaga-avatars');
+      if (res.url) {
+        setFormAvatar(res.url);
+      } else if (res.error) {
+        setAvatarUploadError(res.error);
+      }
+    } catch {
+      setAvatarUploadError('Unable to upload avatar image.');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
 
   const handleSaveProfile = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -102,6 +127,31 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       status: profile.status || 'active',
     });
     setIsEditing(false);
+  };
+
+  const handleActivateHostInline = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formName.trim() || !formEmail.trim()) return;
+    setIsActivatingHost(true);
+    try {
+      setFormRole('host');
+      await Promise.resolve(
+        onSave({
+          fullName: formName.trim(),
+          email: formEmail.trim(),
+          city: formCity.trim() || 'Kuala Lumpur',
+          phone: formPhone.trim() || undefined,
+          role: profile.role === 'admin' ? 'admin' : 'host',
+          bio: formBio.trim() || undefined,
+          avatarUrl: formAvatar || undefined,
+          verified: Boolean(profile.verified),
+          joinedDate: profile.joinedDate,
+          status: profile.status || 'active',
+        })
+      );
+    } finally {
+      setIsActivatingHost(false);
+    }
   };
 
   const initialLetter =
@@ -596,24 +646,82 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     <Sparkles size={22} className="text-[#C72B62]" />
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                    Manage your hosted listings, earnings, guest reviews, and host privileges.
+                    Manage your host identity, listings, incoming requests, and host privileges.
                   </p>
                 </div>
 
-                {onOpenHostModal && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenHostModal();
-                    }}
-                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#e02667] to-[#C72B62] text-white font-bold text-xs sm:text-sm shadow-md hover:opacity-95 transition-all cursor-pointer inline-flex items-center gap-1.5 self-start sm:self-auto"
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                  <Link
+                    href="/host/dashboard"
+                    onClick={onClose}
+                    className="px-4 py-2.5 rounded-xl border border-slate-300 hover:border-slate-900 text-slate-800 font-bold text-xs transition-colors inline-flex items-center gap-1.5"
                   >
-                    <Plus size={16} />
-                    <span>Become a Host / Add Listing</span>
-                  </button>
-                )}
+                    <Home size={14} />
+                    <span>Open Host Studio</span>
+                  </Link>
+                  {onOpenHostModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenHostModal();
+                      }}
+                      className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#e02667] to-[#C72B62] text-white font-bold text-xs sm:text-sm shadow-md hover:opacity-95 transition-all cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Plus size={16} />
+                      <span>{profile.role === 'host' || profile.role === 'admin' ? 'Add Listing' : 'Become a Host'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {profile.role !== 'host' && profile.role !== 'admin' && (
+                <form
+                  onSubmit={handleActivateHostInline}
+                  className="p-5 rounded-2xl bg-[#C72B62]/[0.04] border border-[#C72B62]/20 space-y-4"
+                >
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Activate Your Host Profile
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Confirm your display name, city, and contact details to start listing properties, experiences, or services.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      required
+                      value={formName}
+                      onChange={(e) => setFormName(e.target.value)}
+                      placeholder="Host Display Name"
+                      className="h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:outline-none focus:border-[#C72B62]"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={formCity}
+                      onChange={(e) => setFormCity(e.target.value)}
+                      placeholder="Primary City"
+                      className="h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:outline-none focus:border-[#C72B62]"
+                    />
+                    <input
+                      type="text"
+                      value={formPhone}
+                      onChange={(e) => setFormPhone(e.target.value)}
+                      placeholder="Contact Phone"
+                      className="h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:outline-none focus:border-[#C72B62]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isActivatingHost}
+                    className="px-5 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {isActivatingHost ? 'Activating Host Profile...' : 'Activate Host Profile'}
+                  </button>
+                </form>
+              )}
 
               {/* Host KPI Highlights */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -636,15 +744,19 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 </div>
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
                   <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    Response Rate
+                    City
                   </p>
-                  <p className="text-2xl font-black text-emerald-600 mt-1">100%</p>
+                  <p className="text-sm font-black text-slate-900 mt-2 truncate">
+                    {profile.city || 'Kuala Lumpur'}
+                  </p>
                 </div>
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
                   <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                     Status
                   </p>
-                  <p className="text-sm font-bold text-[#C72B62] mt-2">Verified Host</p>
+                  <p className="text-sm font-bold text-[#C72B62] mt-2 capitalize">
+                    {profile.role === 'host' || profile.role === 'admin' ? 'Active Host' : 'Customer Account'}
+                  </p>
                 </div>
               </div>
 
@@ -768,9 +880,24 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
             {/* Avatar Selector */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Profile Photo / Avatar
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  Profile Photo / Avatar
+                </label>
+                <label className="inline-flex items-center gap-1 text-xs font-semibold text-[#C72B62] hover:underline cursor-pointer">
+                  <ImagePlus size={13} />
+                  <span>{isUploadingAvatar ? 'Uploading...' : 'Upload photo'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleAvatarUpload}
+                  />
+                </label>
+              </div>
+              {avatarUploadError && (
+                <p className="text-xs text-rose-600 mb-1.5">{avatarUploadError}</p>
+              )}
               <div className="flex items-center gap-2 mb-2">
                 {AVATAR_OPTIONS.map((url, idx) => (
                   <button

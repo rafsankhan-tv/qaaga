@@ -178,40 +178,55 @@ export default function PropertiesCatalogClient({
   }, []);
 
   const handleConfirmBooking = useCallback(
-    async (nights: number, guests: number) => {
+    async (
+      nights: number,
+      guests: number,
+      details?: {
+        checkIn: string;
+        checkOut: string;
+        checkInLabel: string;
+        specialRequests?: string;
+      }
+    ) => {
       if (!selectedListing) return;
       if (!userProfile?.email) {
         showToast('Sign in with your verified email before booking.');
-        return;
+        throw new Error('Please sign in with your verified email before confirming a reservation.');
       }
-      if (!checkInDate) {
+      const chosenCheckIn = details?.checkIn || checkInDate;
+      if (!chosenCheckIn) {
         showToast('Select your check-in date before sending a booking request.');
-        return;
+        throw new Error('Select your check-in date before sending a booking request.');
       }
-      const start = new Date(checkInDate + 'T00:00:00');
+      const start = new Date(chosenCheckIn + 'T00:00:00');
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       if (Number.isNaN(start.getTime()) || start < today) {
         showToast('Choose a valid future check-in date.');
-        return;
+        throw new Error('Choose a valid future check-in date.');
       }
-      const end = new Date(start);
-      end.setDate(end.getDate() + nights);
+      const end = details?.checkOut
+        ? new Date(details.checkOut + 'T00:00:00')
+        : (() => {
+            const d = new Date(start);
+            d.setDate(d.getDate() + nights);
+            return d;
+          })();
       const toIso = (value: Date) => {
         const y = value.getFullYear();
         const m = String(value.getMonth() + 1).padStart(2, '0');
         const d = String(value.getDate()).padStart(2, '0');
         return y + '-' + m + '-' + d;
       };
-      const checkInIso = toIso(start);
-      const checkOutIso = toIso(end);
+      const checkInIso = details?.checkIn || toIso(start);
+      const checkOutIso = details?.checkOut || toIso(end);
       const dateFmt = (value: Date) =>
         value.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      const dateRange = dateFmt(start) + ' – ' + dateFmt(end);
+      const dateRange = details?.checkInLabel || dateFmt(start) + ' – ' + dateFmt(end);
       const code = 'QGA-' + crypto.randomUUID().slice(0, 8).toUpperCase();
       const totalUsd = Math.round((selectedListing.twoNightPriceUsd / 2) * nights);
       try {
-        await insertBookingToDatabase(
+        const saved = await insertBookingToDatabase(
           {
             id: 'bk-' + crypto.randomUUID(),
             listingId: selectedListing.id,
@@ -226,14 +241,16 @@ export default function PropertiesCatalogClient({
             totalUsd,
             confirmationCode: code,
             hostName: selectedListing.hostName || 'Verified Host',
+            specialRequests: details?.specialRequests,
             status: 'Pending',
           },
           userProfile.email,
           userProfile.fullName
         );
-        setBookingSuccessCode(code);
+        setBookingSuccessCode(saved.confirmationCode || code);
       } catch (error: any) {
         showToast(error?.message || 'Booking request was not saved.');
+        throw error;
       }
     },
     [selectedListing, userProfile, checkInDate, showToast]
@@ -503,6 +520,7 @@ export default function PropertiesCatalogClient({
           reviews={listingReviews}
           initialNights={2}
           initialGuests={1}
+          initialCheckIn={checkInDate || null}
           dateRangeLabel={checkInDate ? new Date(checkInDate + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "Choose check-in date"}
           formatPrice={formatPrice}
           bookingSuccessCode={bookingSuccessCode}

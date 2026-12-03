@@ -1,13 +1,17 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
+import Link from 'next/link';
 import {
   CheckCircle2,
   HelpCircle,
+  Home,
   ImagePlus,
   Loader2,
+  LogIn,
   Send,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   User,
@@ -25,28 +29,92 @@ import { uploadFileToSupabaseStorage } from '@/lib/supabaseService';
 /* ========================================================================= */
 /* 1. BECOME A HOST / CREATE & MANAGE LISTINGS MODAL                         */
 /* ========================================================================= */
+export interface HostListingDraft {
+  title: string;
+  city: string;
+  area: string;
+  category: 'stay' | 'experiences' | 'services';
+  propertyType: 'Apartment' | 'Studio' | 'Private Room' | 'Sky Condo' | 'Villa' | 'Suite' | 'Penthouse';
+  roomType: 'Entire place' | 'Private room' | 'Shared room';
+  maxGuests: number;
+  bedrooms: string;
+  description: string;
+  twoNightUsd: number;
+  photo: string;
+  guestFav: boolean;
+}
+
 export const HostStudioModal: React.FC<{
+  profile?: GuestProfile;
   customListings: QaagaListing[];
   onClose: () => void;
-  onPublish: (data: {
-    title: string;
-    area: string;
-    category: 'stay' | 'experiences' | 'services';
-    twoNightUsd: number;
-    photo: string;
-    guestFav: boolean;
-  }) => void;
+  onOpenAuth?: () => void;
+  onCreateHostProfile?: (hostData: Partial<GuestProfile>) => Promise<GuestProfile>;
+  onPublish: (data: HostListingDraft) => Promise<void> | void;
   onDeleteCustomListing: (id: string) => void;
-}> = ({ customListings, onClose, onPublish, onDeleteCustomListing }) => {
+}> = ({
+  profile,
+  customListings,
+  onClose,
+  onOpenAuth,
+  onCreateHostProfile,
+  onPublish,
+  onDeleteCustomListing,
+}) => {
+  const isSignedIn = Boolean(profile?.email);
+  const isHostReady = profile?.role === 'host' || profile?.role === 'admin';
+
+  // Step 1: Host Profile onboarding state
+  const [hostName, setHostName] = useState(profile?.fullName && profile.fullName !== 'Guest User' ? profile.fullName : '');
+  const [hostCity, setHostCity] = useState(profile?.city || 'Kuala Lumpur');
+  const [hostPhone, setHostPhone] = useState(profile?.phone || '');
+  const [hostBio, setHostBio] = useState(profile?.bio || '');
+  const [isSavingHostProfile, setIsSavingHostProfile] = useState(false);
+
+  // Step 2: Listing creation state
   const [title, setTitle] = useState('');
-  const [area, setArea] = useState('Gulshan');
+  const [city, setCity] = useState(profile?.city || 'Kuala Lumpur');
+  const [area, setArea] = useState('Bukit Bintang');
   const [category, setCategory] = useState<'stay' | 'experiences' | 'services'>('stay');
-  const [twoNightUsd, setTwoNightUsd] = useState('');
-  const [photo, setPhoto] = useState('');
+  const [propertyType, setPropertyType] = useState<HostListingDraft['propertyType']>('Apartment');
+  const [roomType, setRoomType] = useState<HostListingDraft['roomType']>('Entire place');
+  const [maxGuests, setMaxGuests] = useState(2);
+  const [bedrooms, setBedrooms] = useState('1 bedroom');
+  const [description, setDescription] = useState('');
+  const [twoNightUsd, setTwoNightUsd] = useState('120');
+  const [photo, setPhoto] = useState('/assets/kl-ui/kl-1.jpg');
   const [guestFav, setGuestFav] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleHostProfileSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateHostProfile) return;
+    if (!hostName.trim() || hostName.trim().length < 2) {
+      setUploadError('Enter your host display name (at least 2 characters).');
+      return;
+    }
+    setUploadError('');
+    setIsSavingHostProfile(true);
+    try {
+      const updated = await onCreateHostProfile({
+        fullName: hostName.trim(),
+        city: hostCity.trim() || 'Kuala Lumpur',
+        phone: hostPhone.trim() || undefined,
+        bio: hostBio.trim() || undefined,
+        role: 'host',
+      });
+      setCity(updated.city || hostCity.trim() || 'Kuala Lumpur');
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Unable to create host profile in Supabase.'
+      );
+    } finally {
+      setIsSavingHostProfile(false);
+    }
+  };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -67,11 +135,15 @@ export const HostStudioModal: React.FC<{
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedPrice = Number(twoNightUsd);
-    if (!title.trim()) {
-      setUploadError('Enter a listing title.');
+    if (!title.trim() || title.trim().length < 3) {
+      setUploadError('Enter a listing title (at least 3 characters).');
+      return;
+    }
+    if (!area.trim() || area.trim().length < 2) {
+      setUploadError('Enter a neighborhood or area.');
       return;
     }
     if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
@@ -79,21 +151,37 @@ export const HostStudioModal: React.FC<{
       return;
     }
     if (!photo) {
-      setUploadError('Upload a real property photo before submitting.');
+      setUploadError('Upload or select a property photo before submitting.');
       return;
     }
-    onPublish({
-      title: title.trim(),
-      area,
-      category,
-      twoNightUsd: Math.round(parsedPrice * 100) / 100,
-      photo,
-      guestFav,
-    });
-    setTitle('');
-    setTwoNightUsd('');
-    setPhoto('');
     setUploadError('');
+    setIsPublishing(true);
+    try {
+      await onPublish({
+        title: title.trim(),
+        city: city.trim() || 'Kuala Lumpur',
+        area: area.trim(),
+        category,
+        propertyType,
+        roomType,
+        maxGuests: Math.max(1, maxGuests),
+        bedrooms: bedrooms.trim() || '1 bedroom',
+        description: description.trim(),
+        twoNightUsd: Math.round(parsedPrice * 100) / 100,
+        photo,
+        guestFav,
+      });
+      setTitle('');
+      setDescription('');
+      setTwoNightUsd('120');
+      setPhoto('/assets/kl-ui/kl-1.jpg');
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Unable to publish listing to Supabase.'
+      );
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
   return (
@@ -107,9 +195,19 @@ export const HostStudioModal: React.FC<{
       >
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div>
-            <h3 className="text-lg font-bold text-slate-950">Become a host on qaaga.com</h3>
+            <h3 className="text-lg font-bold text-slate-950">
+              {!isSignedIn
+                ? 'Become a host on qaaga.com'
+                : !isHostReady
+                ? 'Step 1 · Create Host Profile'
+                : 'Host Studio · Publish Product Listing'}
+            </h3>
             <p className="text-xs text-slate-500">
-              Publish a stay, experience, or hospitality service in Dhaka
+              {!isSignedIn
+                ? 'Sign in to create your Host Profile and publish listings'
+                : !isHostReady
+                ? 'Set up your host profile to unlock property, experience, and service listings'
+                : 'Publish stays, experiences, or services directly to the live marketplace'}
             </p>
           </div>
           <button
@@ -122,165 +220,407 @@ export const HostStudioModal: React.FC<{
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1">
-              Listing Title
-            </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Furnished Apartment in Gulshan"
-              className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#C72B62]"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                Category
-              </label>
-              <select
-                value={category}
-                onChange={(e) =>
-                  setCategory(e.target.value as 'stay' | 'experiences' | 'services')
-                }
-                className="w-full h-11 px-3 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-[#C72B62]"
-              >
-                <option value="stay">Stay</option>
-                <option value="experiences">Experiences</option>
-                <option value="services">Services</option>
-              </select>
+        {!isSignedIn ? (
+          <div className="py-6 text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-[#C72B62]/10 text-[#C72B62] flex items-center justify-center mx-auto">
+              <LogIn size={24} />
             </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                Neighborhood
-              </label>
-              <select
-                value={area}
-                onChange={(e) => setArea(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-[#C72B62]"
+            <div className="space-y-1.5">
+              <p className="text-sm font-bold text-slate-900">Sign in to start hosting</p>
+              <p className="text-xs text-slate-500 max-w-xs mx-auto">
+                Verify your account with Email OTP or password to create a host profile and publish listings.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-2.5 pt-1">
+              {onOpenAuth ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenAuth();
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-bold cursor-pointer shadow-sm"
+                >
+                  Sign In / Register
+                </button>
+              ) : (
+                <Link
+                  href="/login"
+                  className="px-5 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-bold shadow-sm"
+                >
+                  Sign In / Register
+                </Link>
+              )}
+              <Link
+                href="/host/dashboard"
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
               >
-                <option value="Gulshan">Gulshan</option>
-                <option value="Banani">Banani</option>
-                <option value="Dhanmondi">Dhanmondi</option>
-                <option value="Uttara">Uttara</option>
-                <option value="Mirpur">Mirpur</option>
-              </select>
+                Open Host Studio
+              </Link>
             </div>
           </div>
-
-          <div className="grid grid-cols-2 gap-3 items-end">
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                Base price for 2 nights (USD)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={100000}
-                required
-                value={twoNightUsd}
-                onChange={(e) => setTwoNightUsd(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm tabular-nums focus:outline-none focus:border-[#C72B62]"
-              />
+        ) : !isHostReady ? (
+          <form onSubmit={handleHostProfileSubmit} className="space-y-4">
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-2.5">
+              <Sparkles size={16} className="text-[#C72B62] shrink-0" />
+              <span>
+                Signed in as <strong className="text-slate-900">{profile?.email}</strong>. Create your host profile to unlock listing creation.
+              </span>
             </div>
-
-            <label className="flex items-center gap-2 h-11 px-3 rounded-xl border border-slate-200 cursor-pointer text-xs font-semibold text-slate-800">
-              <input
-                type="checkbox"
-                checked={guestFav}
-                onChange={(e) => setGuestFav(e.target.checked)}
-                className="accent-[#C72B62] w-4 h-4"
-              />
-              <span>Guest favorite badge</span>
-            </label>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="block text-xs font-bold text-slate-800">
-                Listing Photo (Supabase Storage)
-              </label>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isUploading}
-                className="text-xs font-semibold text-[#C72B62] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
-              >
-                {isUploading ? (
-                  <>
-                    <Loader2 size={13} className="animate-spin" />
-                    <span>Uploading...</span>
-                  </>
-                ) : (
-                  <>
-                    <Upload size={13} />
-                    <span>Upload image</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleFileUpload}
-              className="hidden"
-            />
 
             {uploadError && (
-              <p className="text-xs text-rose-600">{uploadError}</p>
+              <p className="text-xs text-rose-600 font-semibold">{uploadError}</p>
             )}
 
-            {/* Current Active Preview */}
-            <div className="relative aspect-[16/9] w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
-              <ListingImage src={photo} alt="Listing preview" className="w-full h-full object-cover" />
-              <div className="absolute bottom-2 left-2 bg-slate-900/75 backdrop-blur-xs text-white text-[11px] font-medium px-2 py-0.5 rounded-md">
-                Active Cover Photo
-              </div>
-            </div>
-
-            {/* Quick Presets */}
             <div>
-              <p className="text-[11px] text-slate-500 mb-1.5 font-medium">Or choose from architectural presets:</p>
-              <div className="grid grid-cols-6 gap-2">
-                {[
-                  '/assets/kl-ui/kl-1.jpg',
-                  '/assets/kl-ui/kl-2.jpg',
-                  '/assets/kl-ui/kl-3.jpg',
-                  '/assets/kl-ui/kl-4.jpg',
-                  '/assets/kl-ui/kl-5.jpg',
-                  '/assets/kl-ui/kl-6.jpg',
-                ].map((src) => (
-                  <button
-                    key={src}
-                    type="button"
-                    onClick={() => setPhoto(src)}
-                    className={`aspect-square rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
-                      photo === src
-                        ? 'border-[#C72B62] scale-105'
-                        : 'border-transparent opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <ListingImage src={src} alt="" className="w-full h-full object-cover" />
-                  </button>
-                ))}
+              <label className="block text-xs font-bold text-slate-800 mb-1">
+                Host Display Name <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                value={hostName}
+                onChange={(e) => setHostName(e.target.value)}
+                placeholder="e.g., Rafsan Khan Hosting"
+                className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#C72B62]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Primary City <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={hostCity}
+                  onChange={(e) => setHostCity(e.target.value)}
+                  placeholder="Kuala Lumpur / Dhaka"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#C72B62]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Host Phone
+                </label>
+                <input
+                  type="text"
+                  value={hostPhone}
+                  onChange={(e) => setHostPhone(e.target.value)}
+                  placeholder="+60 12-345 6789"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#C72B62]"
+                />
               </div>
             </div>
-          </div>
 
-          <button
-            type="submit"
-            className="w-full py-3 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white font-semibold text-sm cursor-pointer transition-colors"
-          >
-            Submit listing for review
-          </button>
-        </form>
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">
+                Host Bio &amp; Hospitality Note
+              </label>
+              <textarea
+                rows={3}
+                value={hostBio}
+                onChange={(e) => setHostBio(e.target.value)}
+                placeholder="Describe your apartments, check-in style, and neighborhood tips..."
+                className="w-full p-3 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-[#C72B62]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSavingHostProfile}
+              className="w-full py-3 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white font-semibold text-sm cursor-pointer transition-colors disabled:opacity-50"
+            >
+              {isSavingHostProfile ? 'Saving Host Profile...' : 'Save Host Profile & Continue'}
+            </button>
+          </form>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+              <div className="min-w-0">
+                <p className="font-bold text-slate-900 truncate">
+                  Host: {profile?.fullName}
+                </p>
+                <p className="text-[11px] text-slate-500 truncate">
+                  {profile?.city || 'Kuala Lumpur'} · {profile?.email}
+                </p>
+              </div>
+              <Link
+                href="/host/dashboard"
+                onClick={onClose}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-slate-900 text-[11px] font-bold text-slate-800 shrink-0"
+              >
+                <Home size={12} />
+                <span>Full Studio</span>
+              </Link>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Listing Title <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g., Skyline Apartment in Bukit Bintang"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#C72B62]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Category
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) =>
+                      setCategory(e.target.value as 'stay' | 'experiences' | 'services')
+                    }
+                    className="w-full h-11 px-3 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-[#C72B62]"
+                  >
+                    <option value="stay">Stay</option>
+                    <option value="experiences">Experiences</option>
+                    <option value="services">Services</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Property Type
+                  </label>
+                  <select
+                    value={propertyType}
+                    onChange={(e) =>
+                      setPropertyType(e.target.value as HostListingDraft['propertyType'])
+                    }
+                    className="w-full h-11 px-3 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-[#C72B62]"
+                  >
+                    <option value="Apartment">Apartment</option>
+                    <option value="Studio">Studio</option>
+                    <option value="Private Room">Private Room</option>
+                    <option value="Sky Condo">Sky Condo</option>
+                    <option value="Suite">Suite</option>
+                    <option value="Penthouse">Penthouse</option>
+                    <option value="Villa">Villa</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    City
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="Kuala Lumpur"
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-[#C72B62]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Neighborhood / Area
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    list="qaaga-modal-areas"
+                    value={area}
+                    onChange={(e) => setArea(e.target.value)}
+                    placeholder="Bukit Bintang / Gulshan"
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-[#C72B62]"
+                  />
+                  <datalist id="qaaga-modal-areas">
+                    <option value="Bukit Bintang" />
+                    <option value="KLCC" />
+                    <option value="Mont Kiara" />
+                    <option value="Bangsar" />
+                    <option value="Gulshan" />
+                    <option value="Banani" />
+                    <option value="Dhanmondi" />
+                    <option value="Uttara" />
+                  </datalist>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Space Type
+                  </label>
+                  <select
+                    value={roomType}
+                    onChange={(e) =>
+                      setRoomType(e.target.value as HostListingDraft['roomType'])
+                    }
+                    className="w-full h-10 px-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#C72B62]"
+                  >
+                    <option value="Entire place">Entire place</option>
+                    <option value="Private room">Private room</option>
+                    <option value="Shared room">Shared room</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Max Guests
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={maxGuests}
+                    onChange={(e) => setMaxGuests(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-[#C72B62]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Bedrooms
+                  </label>
+                  <input
+                    type="text"
+                    value={bedrooms}
+                    onChange={(e) => setBedrooms(e.target.value)}
+                    placeholder="1 bedroom"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-[#C72B62]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 items-end">
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Base price for 2 nights (USD)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50000}
+                    required
+                    value={twoNightUsd}
+                    onChange={(e) => setTwoNightUsd(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm tabular-nums focus:outline-none focus:border-[#C72B62]"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2 h-11 px-3 rounded-xl border border-slate-200 cursor-pointer text-xs font-semibold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={guestFav}
+                    onChange={(e) => setGuestFav(e.target.checked)}
+                    className="accent-[#C72B62] w-4 h-4"
+                  />
+                  <span>Guest favorite badge</span>
+                </label>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Description
+                </label>
+                <textarea
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Highlights, check-in perks, nearby transit..."
+                  className="w-full p-3 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-[#C72B62]"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-slate-800">
+                    Listing Photo (Supabase Storage)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploading}
+                    className="text-xs font-semibold text-[#C72B62] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    {isUploading ? (
+                      <>
+                        <Loader2 size={13} className="animate-spin" />
+                        <span>Uploading...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload size={13} />
+                        <span>Upload image</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+
+                {uploadError && (
+                  <p className="text-xs text-rose-600 font-semibold">{uploadError}</p>
+                )}
+
+                <div className="relative aspect-[16/9] w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+                  <ListingImage src={photo} alt="Listing preview" className="w-full h-full object-cover" />
+                  <div className="absolute bottom-2 left-2 bg-slate-900/75 backdrop-blur-xs text-white text-[11px] font-medium px-2 py-0.5 rounded-md">
+                    Active Cover Photo
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-[11px] text-slate-500 mb-1.5 font-medium">
+                    Or choose from architectural presets:
+                  </p>
+                  <div className="grid grid-cols-6 gap-2">
+                    {[
+                      '/assets/kl-ui/kl-1.jpg',
+                      '/assets/kl-ui/kl-2.jpg',
+                      '/assets/kl-ui/kl-3.jpg',
+                      '/assets/kl-ui/kl-4.jpg',
+                      '/assets/kl-ui/kl-5.jpg',
+                      '/assets/kl-ui/kl-6.jpg',
+                    ].map((src) => (
+                      <button
+                        key={src}
+                        type="button"
+                        onClick={() => setPhoto(src)}
+                        className={`aspect-square rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                          photo === src
+                            ? 'border-[#C72B62] scale-105'
+                            : 'border-transparent opacity-70 hover:opacity-100'
+                        }`}
+                      >
+                        <ListingImage src={src} alt="" className="w-full h-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isPublishing}
+                className="w-full py-3 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white font-semibold text-sm cursor-pointer transition-colors disabled:opacity-50"
+              >
+                {isPublishing ? 'Publishing Listing...' : 'Publish Listing'}
+              </button>
+            </form>
+          </>
+        )}
 
         {customListings.length > 0 && (
           <div className="pt-4 border-t border-slate-100 space-y-2.5">
@@ -302,7 +642,7 @@ export const HostStudioModal: React.FC<{
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-slate-900 truncate">{item.title}</p>
                       <p className="text-[11px] text-slate-500">
-                        {item.area} · ${item.twoNightPriceUsd}
+                        {item.area}, {item.city} · ${item.twoNightPriceUsd}
                       </p>
                     </div>
                   </div>

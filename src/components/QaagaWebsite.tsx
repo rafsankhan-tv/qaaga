@@ -53,6 +53,7 @@ import {
   fetchBookingsWithStatus,
   fetchListingsWithStatus,
   fetchThreadsWithStatus,
+  getPropertiesByHost,
   getReviewsFromDatabase,
   getUserProfileFromDatabase,
   insertBookingToDatabase,
@@ -63,6 +64,7 @@ import {
   signOutFromSupabase,
   subscribeToSupabaseTable,
 } from '@/lib/supabaseService';
+import type { HostListingDraft } from './PlatformModals';
 
 const AdminPanelModal = dynamic(
   () => import('./AdminPanelModal').then((m) => m.AdminPanelModal),
@@ -192,6 +194,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   /* PERSISTENT MARKETPLACE DATA STATE (REAL SUPABASE, ZERO MOCKS)           */
   /* ======================================================================= */
   const [dbListings, setDbListings] = useState<QaagaListing[]>([]);
+  const [hostListings, setHostListings] = useState<QaagaListing[]>([]);
   const [isLoadingListings, setIsLoadingListings] = useState<boolean>(true);
   const [listingsStatus, setListingsStatus] = useState<FetchStatus>('ok');
   const [listingsError, setListingsError] = useState<string | null>(null);
@@ -458,10 +461,21 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           setActiveThreadId((prev) => prev || res.data[0].id);
         }
       });
+
+      if (profile.role === 'host' || profile.role === 'admin') {
+        getPropertiesByHost(profile.email).then((items) => {
+          if (!active) return;
+          setHostListings(items || []);
+        });
+      } else {
+        setHostListings([]);
+      }
+    } else {
+      setHostListings([]);
     }
 
-    // 3. Supabase Realtime Channels (subscribed to canonical 'properties' and 'bookings' tables)
-    const unsubProperties = subscribeToSupabaseTable('properties', (payload) => {
+    // 3. Supabase Realtime Channels (subscribed to public_property_feed and bookings)
+    const unsubProperties = subscribeToSupabaseTable('public_property_feed', (payload) => {
       if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
         const item = payload.new as Record<string, any> | undefined;
         if (item) {
@@ -550,7 +564,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       unsubProperties();
       unsubBookings();
     };
-  }, [profile.email]);
+  }, [profile.email, profile.role]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -648,10 +662,21 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   /* COMPUTED DATA & PRICE FORMATTER                                         */
   /* ======================================================================= */
   const allListings = useMemo(() => dbListings, [dbListings]);
-  const customListings = useMemo(
-    () => dbListings.filter((i) => i.id.startsWith('host-')),
-    [dbListings]
-  );
+  const customListings = useMemo(() => {
+    const byId = new Map<string, QaagaListing>();
+    hostListings.forEach((item) => byId.set(item.id, item));
+    dbListings
+      .filter(
+        (i) =>
+          i.id.startsWith('host-') ||
+          (profile.email &&
+            i.hostEmail?.toLowerCase() === profile.email.trim().toLowerCase())
+      )
+      .forEach((item) => {
+        if (!byId.has(item.id)) byId.set(item.id, item);
+      });
+    return Array.from(byId.values());
+  }, [dbListings, hostListings, profile.email]);
 
   // Handle Browser Back & Forward Buttons (popstate)
   useEffect(() => {
@@ -1069,7 +1094,16 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     [navigateTo]
   );
 
-  const handleConfirmBooking = async (nights: number, guestsCount: number) => {
+  const handleConfirmBooking = async (
+    nights: number,
+    guestsCount: number,
+    details?: {
+      checkIn: string;
+      checkOut: string;
+      checkInLabel: string;
+      specialRequests?: string;
+    }
+  ) => {
     if (!selectedListing) return;
     if (!profile.email) {
       showToast({ message: 'Please sign in before confirming a reservation.' });
@@ -1080,21 +1114,22 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
 
     const code = `QG-KL${Math.floor(1000 + Math.random() * 9000)}`;
     const totalUsd = Math.round((selectedListing.twoNightPriceUsd / 2) * nights);
-    const dateRange = selectedDates.display || 'Flexible stay';
-
     const startDate = checkInIso
       ? new Date(checkInIso)
       : new Date(Date.now() + 86400000);
     const endDate = checkOutIso
       ? new Date(checkOutIso)
       : new Date(startDate.getTime() + Math.max(1, nights) * 86400000);
-    const startIso = startDate.toISOString().split('T')[0];
-    const endIso = endDate.toISOString().split('T')[0];
+    const startIso = details?.checkIn || startDate.toISOString().split('T')[0];
+    const endIso = details?.checkOut || endDate.toISOString().split('T')[0];
+    const dateRange =
+      details?.checkInLabel || selectedDates.display || `${startIso} – ${endIso}`;
 
     const newBooking: BookingRecord & {
       checkIn: string;
       checkOut: string;
       hostEmail?: string;
+      specialRequests?: string;
     } = {
       id: `bk-${Date.now()}`,
       confirmationCode: code,
@@ -1110,6 +1145,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       totalUsd,
       hostName: selectedListing.hostName,
       hostEmail: selectedListing.hostEmail,
+      specialRequests: details?.specialRequests,
       status: 'Pending',
     };
 
@@ -1144,6 +1180,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
             ? err.message
             : 'Unable to save reservation in Supabase.',
       });
+      throw err;
     }
   };
 
@@ -1226,14 +1263,23 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     );
   };
 
-  const handlePublishHostListing = async (data: {
-    title: string;
-    area: string;
-    category: 'stay' | 'experiences' | 'services';
-    twoNightUsd: number;
-    photo: string;
-    guestFav: boolean;
-  }) => {
+  const handleCreateHostProfileFromModal = async (
+    hostData: Partial<GuestProfile>
+  ): Promise<GuestProfile> => {
+    const saved = await saveUserProfileToDatabase({
+      ...profile,
+      ...hostData,
+      email: profile.email,
+      fullName: hostData.fullName || profile.fullName,
+      city: hostData.city || profile.city || 'Kuala Lumpur',
+      role: profile.role === 'admin' ? 'admin' : 'host',
+    });
+    setProfile(saved);
+    showToast({ message: 'Host profile created! You can now publish listings.' });
+    return saved;
+  };
+
+  const handlePublishHostListing = async (data: HostListingDraft) => {
     if (!profile.email) {
       showToast({ message: 'Please sign in as a host to publish a listing.' });
       setIsHostModalOpen(false);
@@ -1242,29 +1288,34 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       return;
     }
 
-    const newItem: QaagaListing = {
+    const dailyRate = Math.max(1, Math.round((data.twoNightUsd / 2) * 100) / 100);
+    const resolvedCity = data.city.trim() || profile.city || 'Kuala Lumpur';
+    const newItem: QaagaListing & {
+      propertyType?: string;
+      roomType?: string;
+      priceDaily?: number;
+    } = {
       id: `host-${Date.now()}`,
       title: data.title,
       area: data.area,
-      city: 'Kuala Lumpur',
-      subType:
-        data.category === 'stay'
-          ? 'apartments'
-          : data.category === 'experiences'
-          ? 'culture'
-          : 'concierge',
+      city: resolvedCity,
+      subType: data.propertyType || 'Apartment',
+      propertyType: data.propertyType || 'Apartment',
+      roomType: data.roomType || 'Entire place',
       twoNightPriceUsd: data.twoNightUsd,
+      priceDaily: dailyRate,
       rating: '5.0',
       reviewsCount: 0,
       guestFavorite: data.guestFav,
       image: data.photo,
       gallery: [data.photo],
       category: data.category,
-      maxGuests: 4,
+      maxGuests: Math.max(1, data.maxGuests || 2),
       bedrooms:
-        data.category === 'stay'
-          ? '1 bedroom · 2 beds · 1 bath'
-          : 'Hosted session · Up to 4 guests',
+        data.bedrooms ||
+        (data.category === 'stay'
+          ? '1 bedroom'
+          : 'Hosted session · Up to 4 guests'),
       hostName: profile.fullName,
       hostEmail: profile.email,
       hostYears: 1,
@@ -1274,7 +1325,9 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         'High-Speed Wi-Fi',
         'QaagaCover Included',
       ],
-      description: `Hosted by ${profile.fullName} in ${data.area}, Kuala Lumpur. Thoughtfully prepared space with seamless check-in and skyline neighborhood access.`,
+      description:
+        data.description ||
+        `Hosted by ${profile.fullName} in ${data.area}, ${resolvedCity}. Thoughtfully prepared space with seamless check-in.`,
       status: 'active',
       inInitialRecent: true,
       inPopularKL: true,
@@ -1282,20 +1335,28 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
 
     try {
       const saved = await insertListingToDatabase(newItem);
-      setDbListings((prev) => [saved, ...prev]);
-      setRecentlyViewedIds((prev) => [saved.id, ...prev]);
+      setHostListings((prev) => [saved, ...prev.filter((i) => i.id !== saved.id)]);
+      if (saved.status === 'active') {
+        setDbListings((prev) => [saved, ...prev.filter((i) => i.id !== saved.id)]);
+        setRecentlyViewedIds((prev) => [saved.id, ...prev.filter((id) => id !== saved.id)]);
+      }
       setIsHostModalOpen(false);
       if (data.category !== 'stay' && activeCategory !== 'all') {
         setActiveCategory(data.category);
       }
-      showToast({ message: `Published "${saved.title}" live on qaaga.com` });
-    } catch (err) {
       showToast({
         message:
-          err instanceof Error
-            ? err.message
-            : 'Unable to publish listing to Supabase.',
+          saved.status === 'pending_approval'
+            ? `Submitted "${saved.title}" for approval`
+            : `Published "${saved.title}" live on qaaga.com`,
       });
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Unable to publish listing to Supabase.';
+      showToast({ message: msg });
+      throw err;
     }
   };
 
@@ -1305,6 +1366,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       showToast({ message: 'Failed to delete listing from Supabase.' });
       return;
     }
+    setHostListings((prev) => prev.filter((item) => item.id !== id));
     setDbListings((prev) => prev.filter((item) => item.id !== id));
     setWishlistIds((prev) => prev.filter((wId) => wId !== id));
     setRecentlyViewedIds((prev) => prev.filter((rId) => rId !== id));
@@ -2355,6 +2417,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           reviews={reviewsByListing[selectedListing.id] || []}
           initialNights={activeNights}
           initialGuests={Math.max(1, totalGuests || 2)}
+          initialCheckIn={checkInIso}
+          initialCheckOut={checkOutIso}
           dateRangeLabel={selectedDates.display || 'Nov 14 – Nov 16'}
           formatPrice={formatPrice}
           bookingSuccessCode={bookingSuccessCode}
@@ -2382,11 +2446,17 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
 
       {isHostModalOpen && (
         <HostStudioModal
+          profile={profile}
           customListings={customListings}
           onClose={() => {
             setIsHostModalOpen(false);
             navigateTo('/');
           }}
+          onOpenAuth={() => {
+            setIsAuthModalOpen(true);
+            navigateTo('/login');
+          }}
+          onCreateHostProfile={handleCreateHostProfileFromModal}
           onPublish={handlePublishHostListing}
           onDeleteCustomListing={handleDeleteCustomListing}
         />

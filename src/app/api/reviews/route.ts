@@ -12,8 +12,8 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const listingId = searchParams.get('listingId')?.trim();
 
-  if (!listingId) {
-    return NextResponse.json({ error: 'Missing listingId' }, { status: 400 });
+  if (!listingId || !/^[A-Za-z0-9_-]{1,120}$/.test(listingId)) {
+    return NextResponse.json({ error: 'Invalid or missing listingId' }, { status: 400 });
   }
 
   const env = getServerSupabaseEnv();
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
   try {
     const { data, error } = await supabase
       .from('reviews')
-      .select('*')
+      .select('id, property_id, listing_id, author, rating, comment, created_at')
       .or(`property_id.eq.${listingId},listing_id.eq.${listingId}`)
       .order('created_at', { ascending: false });
 

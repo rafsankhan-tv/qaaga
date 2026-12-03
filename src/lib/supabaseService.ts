@@ -145,24 +145,43 @@ export async function fetchListingsWithStatus(): Promise<ServiceResult<QaagaList
 
     try {
       const { data, error } = await supabase
-        .from('properties')
+        .from('public_property_feed')
         .select('*')
         .eq('status', 'active')
         .order('created_at', { ascending: false });
 
-      if (error) {
-        return { data: [], status: 'error', error: error.message };
+      if (!error && Array.isArray(data)) {
+        const items = data.map((row) => mapDbListingToModel(row as Record<string, unknown>));
+        return {
+          data: items,
+          status: items.length > 0 ? 'ok' : 'empty',
+        };
       }
 
-      const items = Array.isArray(data)
-        ? data.map((row) => mapDbListingToModel(row as Record<string, unknown>))
-        : [];
+      if (typeof window !== 'undefined') {
+        const apiRes = await fetch('/api/listings', { cache: 'no-store' });
+        const payload = await apiRes.json().catch(() => ({}));
+        if (apiRes.ok && Array.isArray(payload.listings)) {
+          const items = payload.listings as QaagaListing[];
+          return {
+            data: items,
+            status: items.length > 0 ? 'ok' : 'empty',
+          };
+        }
+        return {
+          data: [],
+          status: 'error',
+          error: payload?.error || error?.message || 'Unable to load properties.',
+        };
+      }
+
       return {
-        data: items,
-        status: items.length > 0 ? 'ok' : 'empty',
+        data: [],
+        status: 'error',
+        error: error?.message || 'Unable to load properties.',
       };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unable to reach Supabase properties table.';
+      const msg = err instanceof Error ? err.message : 'Unable to reach Supabase listings feed.';
       return { data: [], status: 'error', error: msg };
     }
   });
@@ -495,6 +514,7 @@ export function subscribeToSupabaseTable(
   tableName:
     | 'listings'
     | 'properties'
+    | 'public_property_feed'
     | 'bookings'
     | 'reviews'
     | 'threads'
@@ -678,32 +698,23 @@ export async function getPropertiesByHost(hostEmail: string): Promise<PropertyRe
   if (!cleanEmail || !isSupabaseConfigured()) return [];
 
   return dedupFetch(`host_props:${cleanEmail}`, async () => {
-    const supabase = getSupabase();
-    if (!supabase) return [];
+    const token = await getAccessToken();
+    if (!token) return [];
 
     try {
-      const { data, error } = await supabase
-        .from('properties')
-        .select('*')
-        .eq('host_email', cleanEmail)
-        .order('created_at', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        return data.map((row) => ({
-          ...mapDbListingToModel(row as Record<string, unknown>),
-          hostEmail: row.host_email,
-          propertyType: row.property_type,
-          roomType: row.room_type,
-          priceDaily:
-            Number(row.price_daily) || Math.round((Number(row.two_night_price_usd) || 120) / 2),
-          priceWeekly: Number(row.price_weekly) || undefined,
-          priceMonthly: Number(row.price_monthly) || undefined,
-          status: row.status || 'active',
-          isFeatured: Boolean(row.is_featured),
-          facilities: row.facilities || {},
-          createdAt: row.created_at,
-        }));
-      }
+      const res = await authFetch(
+        `/api/listings?hostEmail=${encodeURIComponent(cleanEmail)}&includeAll=true`
+      );
+      if (!res.ok) return [];
+      const payload = await res.json().catch(() => ({}));
+      const items = Array.isArray(payload.listings) ? (payload.listings as PropertyRecord[]) : [];
+      return items.map((item) => ({
+        ...item,
+        hostEmail: item.hostEmail || cleanEmail,
+        priceDaily:
+          item.priceDaily || Math.max(1, Math.round((Number(item.twoNightPriceUsd) || 120) / 2)),
+        status: item.status || 'active',
+      }));
     } catch (err) {
       console.warn('Notice: Properties by host query error:', err);
     }
@@ -731,8 +742,7 @@ export async function checkPropertyAvailability(
   checkInDate: string,
   checkOutDate: string
 ): Promise<{ isAvailable: boolean; conflictReason?: string }> {
-  const supabase = getSupabase();
-  if (!supabase || !isSupabaseConfigured()) {
+  if (!isSupabaseConfigured()) {
     return {
       isAvailable: false,
       conflictReason: 'Live Supabase database is not configured to verify dates.',
@@ -740,46 +750,25 @@ export async function checkPropertyAvailability(
   }
 
   try {
-    const { data: bookings, error: bookingErr } = await supabase
-      .from('bookings')
-      .select('id, check_in, check_out, status')
-      .eq('property_id', propertyId)
-      .in('status', ['Confirmed', 'Accepted', 'Pending'])
-      .lt('check_in', checkOutDate)
-      .gt('check_out', checkInDate);
-
-    if (bookingErr) {
-      return { isAvailable: false, conflictReason: bookingErr.message };
-    }
-
-    if (Array.isArray(bookings) && bookings.length > 0) {
-      const conflict = bookings[0];
+    const qs = new URLSearchParams({
+      propertyId,
+      checkIn: checkInDate,
+      checkOut: checkOutDate,
+    });
+    const res = await fetch(`/api/bookings/availability?${qs.toString()}`, {
+      cache: 'no-store',
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
       return {
         isAvailable: false,
-        conflictReason: `Dates conflict with existing reservation (${conflict.check_in} to ${conflict.check_out})`,
+        conflictReason: payload?.error || 'Unable to verify property availability.',
       };
     }
-
-    const { data: blocked, error: blockErr } = await supabase
-      .from('property_availability')
-      .select('date, is_available')
-      .eq('property_id', propertyId)
-      .eq('is_available', false)
-      .gte('date', checkInDate)
-      .lt('date', checkOutDate);
-
-    if (blockErr) {
-      return { isAvailable: false, conflictReason: blockErr.message };
-    }
-
-    if (Array.isArray(blocked) && blocked.length > 0) {
-      return {
-        isAvailable: false,
-        conflictReason: 'Selected dates include dates marked unavailable by the host.',
-      };
-    }
-
-    return { isAvailable: true };
+    return {
+      isAvailable: Boolean(payload.available),
+      conflictReason: payload.reason ? String(payload.reason) : undefined,
+    };
   } catch (err: unknown) {
     return {
       isAvailable: false,

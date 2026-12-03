@@ -45,7 +45,11 @@ export async function GET() {
 
   const started = Date.now();
   try {
-    const { error } = await supabase.from('properties').select('id').limit(1);
+    let { error } = await supabase.from('public_property_feed').select('id').limit(1);
+    if (error) {
+      const fallback = await supabase.from('properties').select('id').limit(1);
+      error = fallback.error;
+    }
     const latencyMs = Date.now() - started;
 
     if (error) {

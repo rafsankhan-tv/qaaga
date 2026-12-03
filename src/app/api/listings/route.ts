@@ -9,11 +9,14 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-function mapListingRow(row: Record<string, unknown>): QaagaListing {
+function mapListingRow(row: Record<string, unknown>) {
   const image = typeof row.image === 'string' && row.image ? row.image : '/assets/kl-ui/kl-1.jpg';
   const rawGallery = Array.isArray(row.gallery)
     ? row.gallery.filter((x): x is string => typeof x === 'string' && x.length > 0)
     : [];
+  const priceDaily =
+    Number(row.price_daily) ||
+    Math.max(1, Math.round((Number(row.two_night_price_usd) || 120) / 2));
 
   return {
     id: String(row.id),
@@ -21,10 +24,14 @@ function mapListingRow(row: Record<string, unknown>): QaagaListing {
     area: String(row.area || 'Kuala Lumpur'),
     city: String(row.city || 'Kuala Lumpur'),
     subType: String(row.sub_type || row.property_type || 'Apartment'),
+    propertyType: typeof row.property_type === 'string' ? row.property_type : undefined,
+    roomType: typeof row.room_type === 'string' ? row.room_type : 'Entire place',
     category: (row.category as QaagaListing['category']) || 'stay',
     twoNightPriceUsd:
-      Number(row.two_night_price_usd) ||
-      (Number(row.price_daily) ? Number(row.price_daily) * 2 : 120),
+      Number(row.two_night_price_usd) || priceDaily * 2,
+    priceDaily,
+    priceWeekly: Number(row.price_weekly) || priceDaily * 6,
+    priceMonthly: Number(row.price_monthly) || priceDaily * 24,
     rating: String(row.rating ?? '5.0'),
     reviewsCount: Number(row.reviews_count) || 0,
     guestFavorite: Boolean(row.guest_favorite ?? row.is_featured),
@@ -32,12 +39,18 @@ function mapListingRow(row: Record<string, unknown>): QaagaListing {
     gallery: rawGallery.length > 0 ? rawGallery : [image],
     maxGuests: Number(row.max_guests) || 2,
     bedrooms: String(row.bedrooms || '1 bedroom'),
+    bathrooms: Number(row.bathrooms) || 1,
+    beds: Number(row.beds) || 1,
     hostName: String(row.host_name || 'Host'),
     hostEmail: typeof row.host_email === 'string' ? row.host_email : undefined,
     hostYears: Number(row.host_years) || 1,
     amenities: Array.isArray(row.amenities)
       ? row.amenities.filter((x): x is string => typeof x === 'string')
       : [],
+    facilities:
+      row.facilities && typeof row.facilities === 'object'
+        ? (row.facilities as Record<string, boolean>)
+        : undefined,
     description: String(row.description || ''),
     inPopularKL: Boolean(row.in_popular_kl),
     status: typeof row.status === 'string' ? row.status : 'active',
@@ -66,13 +79,14 @@ export async function GET(req: NextRequest) {
   const includeAll = searchParams.get('includeAll') === 'true';
 
   let client = createServerAnonClient();
-  let canViewAll = false;
+  let canViewPrivateProperties = false;
 
   if (includeAll || hostEmail) {
     const auth = await requireAuthenticatedUser(req);
     if (auth.ok) {
       client = auth.ctx.adminClient || auth.ctx.client;
-      canViewAll = auth.ctx.isAdmin || Boolean(hostEmail && hostEmail === auth.ctx.email);
+      canViewPrivateProperties =
+        auth.ctx.isAdmin || Boolean(hostEmail && hostEmail === auth.ctx.email);
     } else if (includeAll) {
       return auth.response;
     }
@@ -86,14 +100,14 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    let query = client.from('properties').select('*').order('created_at', { ascending: false });
+    const targetTable = canViewPrivateProperties ? 'properties' : 'public_property_feed';
+    let query = client.from(targetTable).select('*').order('created_at', { ascending: false });
 
-    if (hostEmail) {
-      query = query.eq('host_email', hostEmail);
-      if (!canViewAll) {
-        query = query.eq('status', 'active');
+    if (canViewPrivateProperties) {
+      if (hostEmail) {
+        query = query.eq('host_email', hostEmail);
       }
-    } else if (!canViewAll) {
+    } else {
       query = query.eq('status', 'active');
     }
 
@@ -134,7 +148,7 @@ export async function GET(req: NextRequest) {
       { listings: items, total: items.length, status: items.length > 0 ? 'ok' : 'empty' },
       {
         headers: {
-          'Cache-Control': canViewAll
+          'Cache-Control': canViewPrivateProperties
             ? 'no-store'
             : 'public, s-maxage=15, stale-while-revalidate=60',
         },
@@ -155,7 +169,7 @@ export async function POST(req: NextRequest) {
 
   if (auth.ctx.role !== 'host' && !auth.ctx.isAdmin) {
     return NextResponse.json(
-      { error: 'Forbidden: Only hosts or admins can publish properties.' },
+      { error: 'Please create or activate your Host Profile before publishing a listing.' },
       { status: 403 }
     );
   }
@@ -190,46 +204,64 @@ export async function POST(req: NextRequest) {
 
     const dailyPrice = listing.priceDaily ?? Math.max(1, Math.round(listing.twoNightPriceUsd / 2));
     const db = auth.ctx.adminClient || auth.ctx.client;
+    const baseInsert = {
+      id: listing.id,
+      host_email: ownerEmail,
+      host_name: listing.hostName || auth.ctx.fullName,
+      title: listing.title,
+      description: listing.description,
+      property_type: mappedPropertyType,
+      room_type: listing.roomType || 'Entire place',
+      category: listing.category,
+      city: listing.city,
+      area: listing.area,
+      two_night_price_usd: listing.twoNightPriceUsd,
+      price_daily: dailyPrice,
+      price_weekly: listing.priceWeekly ?? dailyPrice * 6,
+      price_monthly: listing.priceMonthly ?? dailyPrice * 24,
+      max_guests: listing.maxGuests,
+      bedrooms: listing.bedrooms,
+      bathrooms: listing.bathrooms ?? 1,
+      beds: listing.beds ?? 1,
+      rating: Number(listing.rating) || 5.0,
+      reviews_count: listing.reviewsCount,
+      guest_favorite: listing.guestFavorite,
+      in_popular_kl: true,
+      status: listing.status || 'active',
+      image: listing.image,
+      gallery: listing.gallery.length > 0 ? listing.gallery : [listing.image],
+      amenities: listing.amenities,
+      facilities: listing.facilities || {
+        wifi: true,
+        ac: true,
+        kitchen: true,
+        pool: false,
+        gym: false,
+        parking: false,
+      },
+    };
 
-    const { data, error } = await db
+    let { data, error } = await db
       .from('properties')
-      .insert({
-        id: listing.id,
-        host_email: ownerEmail,
-        host_name: listing.hostName || auth.ctx.fullName,
-        title: listing.title,
-        description: listing.description,
-        property_type: mappedPropertyType,
-        room_type: listing.roomType || 'Entire place',
-        category: listing.category,
-        city: listing.city,
-        area: listing.area,
-        two_night_price_usd: listing.twoNightPriceUsd,
-        price_daily: dailyPrice,
-        price_weekly: listing.priceWeekly ?? dailyPrice * 6,
-        price_monthly: listing.priceMonthly ?? dailyPrice * 24,
-        max_guests: listing.maxGuests,
-        bedrooms: listing.bedrooms,
-        bathrooms: listing.bathrooms ?? 1,
-        beds: listing.beds ?? 1,
-        rating: Number(listing.rating) || 5.0,
-        reviews_count: listing.reviewsCount,
-        guest_favorite: listing.guestFavorite,
-        status: listing.status || 'active',
-        image: listing.image,
-        gallery: listing.gallery.length > 0 ? listing.gallery : [listing.image],
-        amenities: listing.amenities,
-        facilities: listing.facilities || {
-          wifi: true,
-          ac: true,
-          kitchen: true,
-          pool: false,
-          gym: false,
-          parking: false,
-        },
-      })
+      .insert(baseInsert)
       .select('*')
       .single();
+
+    // If server runs with user JWT (without service role) and RLS enforces pending_approval
+    if (
+      error &&
+      !auth.ctx.adminClient &&
+      !auth.ctx.isAdmin &&
+      (error.code === '42501' || /row-level security/i.test(error.message))
+    ) {
+      const retry = await db
+        .from('properties')
+        .insert({ ...baseInsert, status: 'pending_approval' })
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error || !data) {
       return NextResponse.json(
@@ -238,8 +270,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const mapped = mapListingRow(data as Record<string, unknown>);
     return NextResponse.json(
-      { success: true, listing: mapListingRow(data as Record<string, unknown>) },
+      {
+        success: true,
+        listing: mapped,
+        pendingApproval: mapped.status === 'pending_approval',
+      },
       { status: 201 }
     );
   } catch (err: unknown) {
@@ -297,13 +334,25 @@ export async function PATCH(req: NextRequest) {
     if (updates.roomType !== undefined) patchPayload.room_type = updates.roomType;
     if (updates.twoNightPriceUsd !== undefined) {
       patchPayload.two_night_price_usd = updates.twoNightPriceUsd;
-      patchPayload.price_daily = Math.max(1, Math.round(updates.twoNightPriceUsd / 2));
+      patchPayload.price_daily =
+        updates.priceDaily ?? Math.max(1, Math.round(updates.twoNightPriceUsd / 2));
+    } else if (updates.priceDaily !== undefined) {
+      patchPayload.price_daily = updates.priceDaily;
+      patchPayload.two_night_price_usd = updates.priceDaily * 2;
     }
+    if (updates.priceWeekly !== undefined) patchPayload.price_weekly = updates.priceWeekly;
+    if (updates.priceMonthly !== undefined) patchPayload.price_monthly = updates.priceMonthly;
     if (updates.maxGuests !== undefined) patchPayload.max_guests = updates.maxGuests;
     if (updates.bedrooms !== undefined) patchPayload.bedrooms = updates.bedrooms;
+    if (updates.bathrooms !== undefined) patchPayload.bathrooms = updates.bathrooms;
+    if (updates.beds !== undefined) patchPayload.beds = updates.beds;
     if (updates.image !== undefined) patchPayload.image = updates.image;
     if (updates.gallery !== undefined) patchPayload.gallery = updates.gallery;
     if (updates.amenities !== undefined) patchPayload.amenities = updates.amenities;
+    if (updates.facilities !== undefined) patchPayload.facilities = updates.facilities;
+    if (updates.guestFavorite !== undefined && auth.ctx.isAdmin) {
+      patchPayload.guest_favorite = updates.guestFavorite;
+    }
     if (updates.status !== undefined) patchPayload.status = updates.status;
 
     const { data: updated, error: updateError } = await db
@@ -314,9 +363,11 @@ export async function PATCH(req: NextRequest) {
       .single();
 
     if (updateError || !updated) {
+      const statusCode =
+        updateError && /administrator can approve/i.test(updateError.message) ? 403 : 500;
       return NextResponse.json(
         { error: updateError?.message || 'Failed to update listing' },
-        { status: 500 }
+        { status: statusCode }
       );
     }
 

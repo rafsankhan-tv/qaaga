@@ -74,15 +74,28 @@ export default function HostDashboard({
   const [actionError, setActionError] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
   const [isUpgradingRole, setIsUpgradingRole] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState<string | null>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'listings' | 'requests' | 'payments' | 'calendar' | 'profile'>('listings');
   const [hostProfile, setHostProfile] = useState<GuestProfile>({
     fullName: 'Guest User',
     email: '',
     city: 'Kuala Lumpur',
+    phone: '',
+    bio: '',
+    avatarUrl: '',
     role: 'customer',
     verified: false,
   });
+
+  // Host Profile Form State
+  const [profileNameInput, setProfileNameInput] = useState('');
+  const [profileCityInput, setProfileCityInput] = useState('Kuala Lumpur');
+  const [profilePhoneInput, setProfilePhoneInput] = useState('');
+  const [profileBioInput, setProfileBioInput] = useState('');
+  const [profileAvatarInput, setProfileAvatarInput] = useState('');
 
   const [properties, setProperties] = useState<PropertyRecord[]>([]);
   const [loadingProps, setLoadingProps] = useState(true);
@@ -97,7 +110,9 @@ export default function HostDashboard({
   const [editingPropertyId, setEditingPropertyId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [city, setCity] = useState('Kuala Lumpur');
   const [area, setArea] = useState('Bukit Bintang');
+  const [category, setCategory] = useState<'stay' | 'experiences' | 'services'>('stay');
   const [propertyType, setPropertyType] = useState('Apartment');
   const [roomType, setRoomType] = useState('Entire place');
   const [priceDaily, setPriceDaily] = useState('65');
@@ -173,6 +188,12 @@ export default function HostDashboard({
           verified: Boolean(session.user.email_confirmed_at),
         };
         setHostProfile(resolved);
+        setProfileNameInput(resolved.fullName || '');
+        setProfileCityInput(resolved.city || 'Kuala Lumpur');
+        setProfilePhoneInput(resolved.phone || '');
+        setProfileBioInput(resolved.bio || '');
+        setProfileAvatarInput(resolved.avatarUrl || '');
+        setCity(resolved.city || 'Kuala Lumpur');
 
         if (resolved.role !== 'host' && resolved.role !== 'admin') {
           setAuthState('upgrade_required');
@@ -228,16 +249,32 @@ export default function HostDashboard({
     };
   }, []);
 
-  const handleActivateHostRole = async () => {
+  const handleActivateHostRole = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!hostProfile.email) return;
+    if (!profileNameInput.trim() || profileNameInput.trim().length < 2) {
+      setActionError('Please enter your Host display name (at least 2 characters).');
+      return;
+    }
     setActionError(null);
     setIsUpgradingRole(true);
     try {
       const updated = await saveUserProfileToDatabase({
         ...hostProfile,
+        fullName: profileNameInput.trim(),
+        city: profileCityInput.trim() || 'Kuala Lumpur',
+        phone: profilePhoneInput.trim() || undefined,
+        bio: profileBioInput.trim() || undefined,
+        avatarUrl: profileAvatarInput.trim() || hostProfile.avatarUrl,
         role: 'host',
       });
       setHostProfile(updated);
+      setProfileNameInput(updated.fullName);
+      setProfileCityInput(updated.city);
+      setProfilePhoneInput(updated.phone || '');
+      setProfileBioInput(updated.bio || '');
+      setProfileAvatarInput(updated.avatarUrl || '');
+      setCity(updated.city || 'Kuala Lumpur');
       setAuthState('authenticated');
       const [res, bks, allPays] = await Promise.all([
         getPropertiesByHost(updated.email),
@@ -253,6 +290,54 @@ export default function HostDashboard({
       );
     } finally {
       setIsUpgradingRole(false);
+    }
+  };
+
+  const handleSaveHostProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!hostProfile.email) return;
+    if (!profileNameInput.trim() || profileNameInput.trim().length < 2) {
+      setActionError('Host display name must be at least 2 characters.');
+      return;
+    }
+    setActionError(null);
+    setProfileFeedback(null);
+    setIsSavingProfile(true);
+    try {
+      const updated = await saveUserProfileToDatabase({
+        ...hostProfile,
+        fullName: profileNameInput.trim(),
+        city: profileCityInput.trim() || 'Kuala Lumpur',
+        phone: profilePhoneInput.trim() || undefined,
+        bio: profileBioInput.trim() || undefined,
+        avatarUrl: profileAvatarInput.trim() || undefined,
+        role: hostProfile.role === 'admin' ? 'admin' : 'host',
+      });
+      setHostProfile(updated);
+      setProfileFeedback('Host profile saved to Supabase.');
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Unable to save host profile in Supabase.'
+      );
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setActionError(null);
+    setIsUploadingAvatar(true);
+    try {
+      const res = await uploadFileToSupabaseStorage(file, 'qaaga-avatars');
+      if (res.error || !res.url) {
+        setActionError(res.error || 'Avatar upload to Supabase Storage failed.');
+        return;
+      }
+      setProfileAvatarInput(res.url);
+    } finally {
+      setIsUploadingAvatar(false);
     }
   };
 
@@ -322,6 +407,8 @@ export default function HostDashboard({
     const pDaily = parseInt(priceDaily, 10) || 65;
     const pWeekly = parseInt(priceWeekly, 10) || pDaily * 6;
     const pMonthly = parseInt(priceMonthly, 10) || pDaily * 24;
+    const resolvedCity = city.trim() || hostProfile.city || 'Kuala Lumpur';
+    const resolvedArea = area.trim() || 'City Center';
 
     const payload: QaagaListing & {
       hostEmail: string;
@@ -336,13 +423,15 @@ export default function HostDashboard({
     } = {
       id: propId,
       title: title.trim(),
-      description: description.trim() || 'Modern fully furnished apartment with skyline views.',
-      area,
-      city: 'Kuala Lumpur',
+      description:
+        description.trim() ||
+        `Hosted by ${hostProfile.fullName} in ${resolvedArea}, ${resolvedCity}.`,
+      area: resolvedArea,
+      city: resolvedCity,
       subType: propertyType,
       propertyType,
       roomType,
-      category: 'stay',
+      category,
       twoNightPriceUsd: pDaily * 2,
       priceDaily: pDaily,
       priceWeekly: pWeekly,
@@ -369,12 +458,12 @@ export default function HostDashboard({
       const fullSaved: PropertyRecord = {
         ...saved,
         hostEmail: hostProfile.email,
-        propertyType,
+        propertyType: saved.subType || propertyType,
         roomType,
         priceDaily: pDaily,
         priceWeekly: pWeekly,
         priceMonthly: pMonthly,
-        status: 'active',
+        status: (saved.status as PropertyRecord['status']) || 'active',
         facilities,
       };
 
@@ -398,15 +487,22 @@ export default function HostDashboard({
     setEditingPropertyId(prop.id);
     setTitle(prop.title);
     setDescription(prop.description || '');
+    setCity(prop.city || hostProfile.city || 'Kuala Lumpur');
     setArea(prop.area);
-    setPropertyType(prop.subType || 'Apartment');
+    setCategory(prop.category || 'stay');
+    setPropertyType(prop.propertyType || prop.subType || 'Apartment');
+    setRoomType(prop.roomType || 'Entire place');
     setPriceDaily(String(prop.priceDaily || Math.round(prop.twoNightPriceUsd / 2)));
     setPriceWeekly(String(prop.priceWeekly || (prop.priceDaily || 65) * 6));
     setPriceMonthly(String(prop.priceMonthly || (prop.priceDaily || 65) * 24));
     setMaxGuests(prop.maxGuests || 2);
     setBedrooms(prop.bedrooms || '1 bedroom');
+    setBathrooms((prop as unknown as { bathrooms?: number }).bathrooms || 1);
     setMainPhoto(prop.image);
     setGallery(prop.gallery || [prop.image]);
+    if (prop.facilities && typeof prop.facilities === 'object') {
+      setFacilities(prop.facilities);
+    }
     setIsAddModalOpen(true);
   };
 
@@ -503,37 +599,102 @@ export default function HostDashboard({
 
   if (authState === 'upgrade_required') {
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-16 h-16 rounded-2xl bg-[#C72B62]/10 text-[#C72B62] flex items-center justify-center mb-4">
-          <Home size={28} />
-        </div>
-        <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-          Enable Host Studio on Your Account
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-500 max-w-md mt-2">
-          You are currently signed in as <strong>{hostProfile.email}</strong> (Customer). Activate Host mode to list furnished apartments and accept reservations.
-        </p>
-        {actionError && (
-          <p className="text-xs text-rose-600 font-semibold mt-3">{actionError}</p>
-        )}
-        <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
-          <Link
-            href="/user/dashboard"
-            prefetch={true}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition-colors"
-          >
-            <ArrowLeft size={14} />
-            <span>Customer Dashboard</span>
-          </Link>
-          <button
-            type="button"
-            disabled={isUpgradingRole}
-            onClick={handleActivateHostRole}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-bold transition-colors shadow-sm cursor-pointer disabled:opacity-50"
-          >
-            <Home size={14} />
-            <span>{isUpgradingRole ? 'Activating...' : 'Become a Host'}</span>
-          </button>
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-center p-4 sm:p-6">
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-lg w-full max-w-lg p-6 sm:p-8 space-y-5">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-[#C72B62]/10 text-[#C72B62] flex items-center justify-center shrink-0">
+              <Home size={24} />
+            </div>
+            <div>
+              <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+                Create Your Host Profile
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Signed in as <strong>{hostProfile.email}</strong>. Complete your host profile to publish listings and accept reservations.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleActivateHostRole} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Host Display Name <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                value={profileNameInput}
+                onChange={(e) => setProfileNameInput(e.target.value)}
+                placeholder="e.g., Rafsan Khan Hosting"
+                className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#C72B62]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Primary City
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={profileCityInput}
+                  onChange={(e) => setProfileCityInput(e.target.value)}
+                  placeholder="Kuala Lumpur / Dhaka"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#C72B62]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Host Contact Phone
+                </label>
+                <input
+                  type="text"
+                  value={profilePhoneInput}
+                  onChange={(e) => setProfilePhoneInput(e.target.value)}
+                  placeholder="+60 12-345 6789"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#C72B62]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                About Host &amp; Hospitality Style
+              </label>
+              <textarea
+                rows={3}
+                value={profileBioInput}
+                onChange={(e) => setProfileBioInput(e.target.value)}
+                placeholder="Introduce yourself and your properties or experiences to guests..."
+                className="w-full p-3 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-[#C72B62]"
+              />
+            </div>
+
+            {actionError && (
+              <p className="text-xs text-rose-600 font-semibold">{actionError}</p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <Link
+                href="/user/dashboard"
+                prefetch={true}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
+              >
+                <ArrowLeft size={14} />
+                <span>Customer Dashboard</span>
+              </Link>
+              <button
+                type="submit"
+                disabled={isUpgradingRole}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-bold transition-colors shadow-sm cursor-pointer disabled:opacity-50"
+              >
+                <Home size={14} />
+                <span>{isUpgradingRole ? 'Creating Host Profile...' : 'Create Host Profile & Open Studio'}</span>
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     );
@@ -723,6 +884,19 @@ export default function HostDashboard({
             <Calendar size={15} />
             <span>Availability & Pricing</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('profile')}
+            className={`flex items-center gap-2 px-4 py-3 text-xs font-bold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'profile'
+                ? 'border-[#C72B62] text-[#C72B62]'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <User size={15} />
+            <span>Host Profile</span>
+          </button>
         </div>
 
         {/* TAB 1: MY PROPERTIES */}
@@ -781,6 +955,7 @@ export default function HostDashboard({
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {properties.map((prop) => {
                   const isActive = prop.status === 'active';
+                  const isPending = prop.status === 'pending_approval';
                   return (
                     <div
                       key={prop.id}
@@ -799,10 +974,12 @@ export default function HostDashboard({
                               className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider backdrop-blur-md shadow-xs ${
                                 isActive
                                   ? 'bg-emerald-600/90 text-white'
+                                  : isPending
+                                  ? 'bg-amber-500/95 text-white'
                                   : 'bg-slate-800/90 text-slate-200'
                               }`}
                             >
-                              {isActive ? 'Active' : 'Inactive'}
+                              {isActive ? 'Active' : isPending ? 'Pending Approval' : 'Inactive'}
                             </span>
                           </div>
                           <div className="absolute bottom-3 left-3 px-2 py-0.5 rounded-lg bg-black/60 backdrop-blur-xs text-[11px] font-bold text-white">
@@ -1131,6 +1308,138 @@ export default function HostDashboard({
             </div>
           </div>
         )}
+        {/* TAB 5: HOST PROFILE */}
+        {activeTab === 'profile' && (
+          <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs max-w-3xl space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+                  {profileAvatarInput ? (
+                    <img
+                      src={profileAvatarInput}
+                      alt={profileNameInput || hostProfile.fullName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User size={28} className="text-slate-400" />
+                  )}
+                </div>
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                    Host Identity &amp; Profile Settings
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Manage your public host name, contact phone, city, and hospitality bio shown on your listings.
+                  </p>
+                </div>
+              </div>
+              <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer shrink-0 self-start sm:self-auto">
+                <ImagePlus size={14} />
+                <span>{isUploadingAvatar ? 'Uploading...' : 'Upload Avatar'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleAvatarUpload}
+                />
+              </label>
+            </div>
+
+            {profileFeedback && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                <CheckCircle2 size={15} />
+                <span>{profileFeedback}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveHostProfile} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Host Display Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    value={profileNameInput}
+                    onChange={(e) => setProfileNameInput(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-[#C72B62]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Registered Host Email
+                  </label>
+                  <input
+                    type="email"
+                    disabled
+                    value={hostProfile.email}
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">City</label>
+                  <input
+                    type="text"
+                    required
+                    value={profileCityInput}
+                    onChange={(e) => setProfileCityInput(e.target.value)}
+                    placeholder="Kuala Lumpur / Dhaka"
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-[#C72B62]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Phone</label>
+                  <input
+                    type="text"
+                    value={profilePhoneInput}
+                    onChange={(e) => setProfilePhoneInput(e.target.value)}
+                    placeholder="+60 12-345 6789"
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-[#C72B62]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Host Bio</label>
+                <textarea
+                  rows={3}
+                  value={profileBioInput}
+                  onChange={(e) => setProfileBioInput(e.target.value)}
+                  placeholder="Share your hosting background and hospitality standards..."
+                  className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#C72B62]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('listings');
+                    setModalError(null);
+                    setEditingPropertyId(null);
+                    setIsAddModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 hover:border-slate-900 text-xs font-bold text-slate-800 cursor-pointer"
+                >
+                  <Plus size={14} />
+                  <span>Add Product / Property Listing</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="px-5 py-2.5 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50"
+                >
+                  {isSavingProfile ? 'Saving Profile...' : 'Save Host Profile'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </main>
 
       {/* MODAL: ADD / EDIT FURNISHED APARTMENT */}
@@ -1140,7 +1449,7 @@ export default function HostDashboard({
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">
-                  {editingPropertyId ? 'Edit Apartment Details' : 'Add New Furnished Apartment / Room'}
+                  {editingPropertyId ? 'Edit Listing Details' : 'Publish New Stay, Experience or Service'}
                 </h3>
                 <p className="text-xs text-slate-500">
                   Publish to QAAGA.com with instant Supabase database persistence
@@ -1162,13 +1471,13 @@ export default function HostDashboard({
                   <span>{modalError}</span>
                 </div>
               )}
-              {/* Photo Upload */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Property Photos <span className="text-rose-500">*</span>
+              {/* Photo Upload + Presets */}
+              <div className="space-y-2.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  Listing Cover Photo <span className="text-rose-500">*</span>
                 </label>
                 <div className="flex items-center gap-4">
-                  <div className="w-24 h-20 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden relative">
+                  <div className="w-24 h-20 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden relative shrink-0">
                     <img
                       src={mainPhoto}
                       alt="Property Preview"
@@ -1186,8 +1495,36 @@ export default function HostDashboard({
                         onChange={handlePhotoUpload}
                       />
                     </label>
-                    <p className="text-[11px] text-slate-400 mt-1">High resolution landscape photo</p>
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Upload a photo or choose a studio preset below
+                    </p>
                   </div>
+                </div>
+                <div className="grid grid-cols-6 gap-2">
+                  {[
+                    '/assets/kl-ui/kl-1.jpg',
+                    '/assets/kl-ui/kl-2.jpg',
+                    '/assets/kl-ui/kl-3.jpg',
+                    '/assets/kl-ui/kl-4.jpg',
+                    '/assets/kl-ui/kl-5.jpg',
+                    '/assets/kl-ui/kl-6.jpg',
+                  ].map((src) => (
+                    <button
+                      key={src}
+                      type="button"
+                      onClick={() => {
+                        setMainPhoto(src);
+                        setGallery((prev) => [src, ...prev.filter((p) => p !== src)]);
+                      }}
+                      className={`aspect-video rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
+                        mainPhoto === src
+                          ? 'border-[#C72B62] scale-[1.03]'
+                          : 'border-transparent opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={src} alt="" className="w-full h-full object-cover" />
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -1213,26 +1550,25 @@ export default function HostDashboard({
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Describe your residence, neighborhood highlights, walking distance to MRT..."
+                  placeholder="Describe your residence, neighborhood highlights, walking distance to transit..."
                   className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#C72B62]"
                 />
               </div>
 
-              {/* Location & Type */}
+              {/* Category, City, Area, Type, Room Type */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Area / Location</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Category</label>
                   <select
-                    value={area}
-                    onChange={(e) => setArea(e.target.value)}
+                    value={category}
+                    onChange={(e) =>
+                      setCategory(e.target.value as 'stay' | 'experiences' | 'services')
+                    }
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
                   >
-                    <option value="Bukit Bintang">Bukit Bintang (Golden Triangle)</option>
-                    <option value="KLCC">KLCC (Petronas Twin Towers)</option>
-                    <option value="Mont Kiara">Mont Kiara (Expat Enclave)</option>
-                    <option value="Bangsar">Bangsar (Dining & Boutiques)</option>
-                    <option value="Chinatown">Chinatown & Petaling Street</option>
-                    <option value="KL Sentral">KL Sentral & Brickfields</option>
+                    <option value="stay">Stay (Apartments / Rooms / Villas)</option>
+                    <option value="experiences">Experiences (Tours / Activities)</option>
+                    <option value="services">Services (Chauffeur / Chef / Spa)</option>
                   </select>
                 </div>
 
@@ -1249,6 +1585,59 @@ export default function HostDashboard({
                     <option value="Sky Condo">Sky Condominium</option>
                     <option value="Penthouse">Sky Penthouse</option>
                     <option value="Villa">Urban Villa</option>
+                    <option value="Suite">Executive Suite</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">City</label>
+                  <input
+                    type="text"
+                    required
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="Kuala Lumpur"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Area / Neighborhood
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    list="qaaga-host-areas"
+                    value={area}
+                    onChange={(e) => setArea(e.target.value)}
+                    placeholder="Bukit Bintang / Gulshan"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
+                  />
+                  <datalist id="qaaga-host-areas">
+                    <option value="Bukit Bintang" />
+                    <option value="KLCC" />
+                    <option value="Mont Kiara" />
+                    <option value="Bangsar" />
+                    <option value="Chinatown" />
+                    <option value="KL Sentral" />
+                    <option value="Gulshan" />
+                    <option value="Banani" />
+                    <option value="Dhanmondi" />
+                    <option value="Uttara" />
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Space Type</label>
+                  <select
+                    value={roomType}
+                    onChange={(e) => setRoomType(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
+                  >
+                    <option value="Entire place">Entire place</option>
+                    <option value="Private room">Private room</option>
+                    <option value="Shared room">Shared room</option>
                   </select>
                 </div>
               </div>
