@@ -6,7 +6,6 @@ import {
   Check,
   Loader2,
   ArrowLeft,
-  Sparkles,
   CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
@@ -16,8 +15,6 @@ import {
   getSiteUrl,
   getSupabase,
   isSupabaseConfigured,
-  testSupabaseConnection,
-  SupabaseTestResult,
 } from '@/lib/supabaseClient';
 import { saveUserProfileToDatabase } from '@/lib/supabaseService';
 
@@ -56,11 +53,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [bioInput, setBioInput] = useState('');
   const [avatarIndex, setAvatarIndex] = useState(0);
 
-  // Live Supabase Connection status
-  const [showConfig, setShowConfig] = useState(false);
-  const [testResult, setTestResult] = useState<SupabaseTestResult | null>(null);
-  const [testingConnection, setTestingConnection] = useState(false);
-
   const digitRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const AVATAR_OPTIONS = [
@@ -76,7 +68,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setStep('input');
       setOtpDigits(['', '', '', '', '', '']);
       setErrorMessage('');
-      testSupabaseConnection().then(setTestResult).catch(() => {});
     }
   }, [isOpen]);
 
@@ -310,40 +301,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handleTestConnection = async () => {
-    setTestingConnection(true);
-    const result = await testSupabaseConnection();
-    setTestResult(result);
-    setTestingConnection(false);
-    onShowToast({ message: result.message });
-  };
-
-  const isConnected = Boolean(testResult?.connected);
-
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 md:p-8 bg-black/30 backdrop-blur-[1px] animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-[500px] bg-white rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.28)] border border-slate-100 overflow-hidden text-slate-900 transition-all p-6 sm:p-9 max-h-[92vh] overflow-y-auto"
+        className="relative flex w-full max-w-[960px] h-[min(92vh,978px)] max-h-[calc(100svh-24px)] flex-col items-stretch bg-white rounded-[28px] sm:rounded-[56px] shadow-[0_25px_70px_rgba(0,0,0,0.22)] border border-white overflow-x-hidden overflow-y-auto text-slate-900 transition-all px-6 sm:px-10 md:px-12 pt-[5.5rem] sm:pt-[7.5rem] pb-10 sm:pb-20"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="absolute top-5 right-5 w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+          className="absolute top-5 right-5 sm:top-8 sm:right-8 w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-700 hover:text-black transition-colors cursor-pointer"
         >
-          <X size={19} />
+          <X size={26} strokeWidth={2} />
         </button>
 
-        <div className="flex flex-col items-center justify-center pt-1 pb-3 text-center">
+        <div className="flex shrink-0 flex-col items-center justify-center pt-0 pb-0 text-center">
           <div className="flex items-center justify-center">
-            <BrandLogo branding={branding} variant="header" />
+            <BrandLogo branding={{ ...branding, size: 'lg' }} variant="header" />
           </div>
 
-          <h2 className="text-[22px] sm:text-[24px] font-bold text-slate-950 mt-3.5 tracking-tight">
+          <h2 className="text-[30px] sm:text-[48px] leading-tight font-bold text-slate-950 mt-7 sm:mt-8 tracking-[-0.035em]">
             {step === 'input' && 'Log in or sign up'}
             {step === 'otp' && 'Enter verification code'}
             {step === 'complete_profile' && 'Complete your profile'}
@@ -351,9 +332,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </h2>
 
           {step === 'input' && (
-            <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-sm">
-              Enter your email to receive a one-time Supabase verification code.
-            </p>
           )}
 
           {step === 'otp' && (
@@ -371,11 +349,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {step === 'input' && (
-          <form onSubmit={handleSendOtp} className="space-y-4 pt-1">
+          <form onSubmit={handleSendOtp} className="w-full space-y-5 sm:space-y-7 pt-8 sm:pt-[4.25rem]">
             <div className="space-y-1.5 text-left">
-              <label htmlFor="qaaga-auth-input" className="block text-xs font-semibold text-slate-700">
-                Email address
-              </label>
               <div className="relative">
                 <input
                   id="qaaga-auth-input"
@@ -385,12 +360,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setEmailInput(e.target.value);
                     if (errorMessage) setErrorMessage('');
                   }}
-                  placeholder="name@example.com"
+                  placeholder="Email address"
                   autoFocus
-                  className={`w-full px-4 py-3.5 sm:py-4 rounded-xl border text-sm sm:text-base text-slate-900 placeholder:text-slate-400 focus:outline-none transition-all ${
+                  className={`w-full h-[68px] sm:h-[120px] px-5 sm:px-8 rounded-[18px] sm:rounded-[26px] border-2 text-[18px] sm:text-[30px] text-slate-900 placeholder:text-slate-500 focus:outline-none transition-all ${
                     errorMessage
                       ? 'border-red-500 ring-2 ring-red-100'
-                      : 'border-slate-300 focus:border-[#C72B62] focus:ring-3 focus:ring-[#C72B62]/15'
+                      : 'border-[#999999] focus:border-[#C72B62] focus:ring-3 focus:ring-[#C72B62]/10'
                   }`}
                 />
               </div>
@@ -405,26 +380,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 sm:py-4 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] active:scale-[0.99] text-white font-semibold text-base transition-all shadow-[0_4px_16px_rgba(199,43,98,0.25)] flex items-center justify-center cursor-pointer disabled:opacity-60"
+              className="w-full h-[64px] sm:h-[96px] rounded-[18px] sm:rounded-[26px] bg-gradient-to-r from-[#E91D58] to-[#D90065] hover:from-[#D91B52] hover:to-[#C9005D] active:scale-[0.99] text-white font-semibold text-[20px] sm:text-[32px] transition-all shadow-[0_4px_16px_rgba(199,43,98,0.18)] flex items-center justify-center cursor-pointer disabled:opacity-60"
             >
               {loading ? <Loader2 size={20} className="animate-spin" /> : 'Continue'}
             </button>
 
-            <div className="relative flex items-center justify-center my-5">
+            <div className="relative flex items-center justify-center my-3 sm:my-4">
               <div className="w-full border-t border-slate-200" />
-              <span className="absolute bg-white px-3 text-xs text-slate-500 font-medium lowercase">
+              <span className="absolute bg-white px-5 text-[17px] sm:text-[23px] text-slate-700 font-medium lowercase">
                 or
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-3.5">
+            <div className="flex items-center justify-center pt-1 sm:pt-2">
               <button
                 type="button"
                 onClick={() => handleSocialLogin('google')}
-                className="w-full h-12 rounded-2xl border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-[0.98]"
+                className="w-[84px] h-[84px] sm:w-[120px] sm:h-[120px] rounded-[20px] sm:rounded-[24px] border-2 border-[#dedede] hover:border-[#bcbcbc] bg-white hover:bg-slate-50 flex items-center justify-center transition-all cursor-pointer shadow-none hover:shadow-sm active:scale-[0.98]"
                 aria-label="Continue with Google"
               >
-                <svg className="w-5 h-5" viewBox="0 0 24 24">
+                <svg className="w-8 h-8 sm:w-10 sm:h-10" viewBox="0 0 24 24">
                   <path
                     fill="#4285F4"
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -443,52 +418,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   />
                 </svg>
               </button>
-
-              
             </div>
-
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-              {isConnected ? (
-                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Supabase Auth Ready
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                  {testResult?.configured ? 'Supabase Unreachable' : 'Supabase Not Configured'}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowConfig(!showConfig)}
-                className="text-[#C72B62] hover:underline cursor-pointer font-medium"
-              >
-                {showConfig ? 'Hide status' : 'Connection status'}
-              </button>
-            </div>
-
-            {showConfig && (
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-left space-y-2 text-xs">
-                <p className="font-semibold text-slate-800">Environment-Controlled Supabase Auth</p>
-                <p className="text-[11px] text-slate-600">
-                  Credentials are loaded strictly from server environment variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
-                </p>
-                <button
-                  type="button"
-                  onClick={handleTestConnection}
-                  disabled={testingConnection}
-                  className="px-3 py-1 bg-white border border-slate-300 hover:border-slate-400 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer"
-                >
-                  {testingConnection ? 'Testing...' : 'Test Live Connection'}
-                </button>
-                {testResult && (
-                  <p className={`text-[11px] font-medium ${testResult.connected ? 'text-emerald-600' : 'text-amber-700'}`}>
-                    {testResult.message}
-                  </p>
-                )}
-              </div>
-            )}
           </form>
         )}
 
