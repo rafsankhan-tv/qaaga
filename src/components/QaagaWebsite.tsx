@@ -1320,6 +1320,24 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     );
   };
 
+  const handleOpenDashboard = () => {
+    if (!profile.email) {
+      setIsAuthModalOpen(true);
+      navigateTo('/login');
+      return;
+    }
+
+    handleCloseMenus();
+    const dashboardPath =
+      profile.role === 'admin'
+        ? '/admin'
+        : profile.role === 'host'
+        ? '/host/dashboard'
+        : '/user/dashboard';
+
+    window.location.assign(dashboardPath);
+  };
+
   const handleOpenHostEntry = () => {
     if (!profile.email) {
       setIsAuthModalOpen(true);
@@ -1583,6 +1601,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           setIsProfileOpen(true);
           navigateTo('/profile');
         }}
+        onOpenDashboard={handleOpenDashboard}
         onOpenHelpModal={() => {
           setIsHelpOpen(true);
           navigateTo('/contact');
