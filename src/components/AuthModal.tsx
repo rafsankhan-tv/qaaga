@@ -6,6 +6,7 @@ import {
   Check,
   Loader2,
   ArrowLeft,
+  Sparkles,
   CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
