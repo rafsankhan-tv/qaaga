@@ -202,11 +202,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
 
       const supabase = getSupabase();
-      if (supabase && data.session?.access_token && data.session?.refresh_token) {
-        await supabase.auth.setSession({
-          access_token: data.session.access_token,
-          refresh_token: data.session.refresh_token,
-        });
+      if (!supabase || !data.session?.access_token || !data.session?.refresh_token) {
+        setLoading(false);
+        setErrorMessage('Email verified, but the QAAGA sign-in session could not be initialized. Please try again.');
+        return;
+      }
+
+      const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      });
+
+      if (sessionError || !sessionData.session?.user?.email) {
+        setLoading(false);
+        setErrorMessage(
+          sessionError?.message || 'Your login session could not be saved. Please try again.'
+        );
+        return;
+      }
+
+      if (sessionData.session.user.email.trim().toLowerCase() !== cleanEmail) {
+        await supabase.auth.signOut();
+        setLoading(false);
+        setErrorMessage('The verified email does not match the active QAAGA session. Please try again.');
+        return;
       }
 
       const verifiedProfile: GuestProfile = data.profile || {
