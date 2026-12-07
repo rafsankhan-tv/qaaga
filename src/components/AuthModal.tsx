@@ -331,9 +331,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {step === 'success' && 'Account verified!'}
           </h2>
 
-          {step === 'input' && (
-          )}
-
           {step === 'otp' && (
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
               Enter the 6-digit code emailed to{' '}
