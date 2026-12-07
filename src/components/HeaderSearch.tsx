@@ -92,6 +92,7 @@ interface HeaderSearchProps {
   onOpenMessages: () => void;
   onOpenWishlist: () => void;
   onOpenProfileModal: () => void;
+  onOpenDashboard: () => void;
   onOpenHelpModal: () => void;
   onOpenAdminModal: () => void;
   onOpenAuthModal: () => void;
@@ -146,6 +147,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
   onOpenMessages,
   onOpenWishlist,
   onOpenProfileModal,
+  onOpenDashboard,
   onOpenHelpModal,
   onOpenAdminModal,
   onOpenAuthModal,
@@ -641,7 +643,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                   onClick={() => {
                     onCloseMenus();
                     if (Boolean(profile.email)) {
-                      onOpenProfileModal();
+                      onOpenDashboard();
                     } else {
                       onOpenAuthModal();
                     }
@@ -875,25 +877,27 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                   className="absolute right-0 top-11 sm:top-12 w-72 bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.16)] border border-slate-200 py-2 z-[95] text-left"
                 >
-                {/* Primary Log In or Sign Up Button */}
-                <div className="p-1.5 border-b border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onCloseMenus();
-                      onOpenAuthModal();
-                    }}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#C72B62]/[0.08] hover:bg-[#C72B62]/[0.15] text-[#C72B62] font-semibold cursor-pointer text-left transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <User size={15} />
-                      <span>Log in or sign up</span>
-                    </span>
-                    <span className="text-[10px] bg-[#C72B62] text-white px-2 py-0.5 rounded-full font-bold">
-                      OTP
-                    </span>
-                  </button>
-                </div>
+                {/* Show login only before authentication */}
+                {!profile.email && (
+                  <div className="p-1.5 border-b border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCloseMenus();
+                        onOpenAuthModal();
+                      }}
+                      className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#C72B62]/[0.08] hover:bg-[#C72B62]/[0.15] text-[#C72B62] font-semibold cursor-pointer text-left transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <User size={15} />
+                        <span>Log in or sign up</span>
+                      </span>
+                      <span className="text-[10px] bg-[#C72B62] text-white px-2 py-0.5 rounded-full font-bold">
+                        OTP
+                      </span>
+                    </button>
+                  </div>
+                )}
 
                 <button
                   type="button"
