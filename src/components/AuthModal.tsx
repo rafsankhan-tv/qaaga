@@ -315,7 +315,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="relative flex w-full max-w-[960px] h-[min(976px,calc(100dvh-32px))] flex-col justify-center bg-white rounded-[28px] sm:rounded-[40px] shadow-[0_25px_70px_rgba(0,0,0,0.28)] border border-slate-100 overflow-y-auto overscroll-contain text-slate-900 px-5 sm:px-8 md:px-12 py-10 sm:py-12"
+        className="relative flex w-full max-w-[560px] min-h-[min(540px,calc(100dvh-24px))] max-h-[calc(100dvh-24px)] flex-col justify-center bg-white rounded-[24px] sm:rounded-[30px] shadow-[0_20px_60px_rgba(0,0,0,0.22)] border border-slate-100 overflow-y-auto overscroll-contain text-slate-900 px-5 sm:px-8 md:px-10 py-8 sm:py-9"
         role="dialog"
         aria-modal="true"
         aria-label="Log in or sign up"
@@ -325,17 +325,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="absolute top-5 right-5 sm:top-7 sm:right-7 md:top-8 md:right-8 w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-700 hover:text-slate-950 transition-colors cursor-pointer"
+          className="absolute top-3 right-3 sm:top-4 sm:right-4 w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-700 hover:text-slate-950 transition-colors cursor-pointer"
         >
           <X size={19} />
         </button>
 
         <div className="flex flex-col items-center justify-center text-center">
-          <div className="flex min-h-[56px] sm:min-h-[68px] items-center justify-center">
-            <BrandLogo branding={{ ...branding, size: 'lg' }} variant="header" />
+          <div className="flex min-h-[48px] sm:min-h-[56px] items-center justify-center">
+            <BrandLogo branding={{ ...branding, size: 'md' }} variant="header" />
           </div>
 
-          <h2 className="text-[30px] sm:text-[42px] md:text-[50px] leading-[1.1] font-bold text-slate-950 mt-7 sm:mt-8 tracking-tight">
+          <h2 className="text-[27px] sm:text-[32px] md:text-[34px] leading-[1.15] font-bold text-slate-950 mt-4 sm:mt-5 tracking-tight">
             {step === 'input' && 'Log in or sign up'}
             {step === 'otp' && 'Enter verification code'}
             {step === 'complete_profile' && 'Complete your profile'}
@@ -357,7 +357,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {step === 'input' && (
-          <form onSubmit={handleSendOtp} className="mt-12 sm:mt-14 md:mt-16 w-full space-y-7 sm:space-y-8">
+          <form onSubmit={handleSendOtp} className="mt-8 sm:mt-9 w-full space-y-5 sm:space-y-6">
             <div className="space-y-2 text-left">
               <input
                 id="qaaga-auth-input"
@@ -371,7 +371,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 aria-label="Email address"
                 autoComplete="email"
                 autoFocus
-                className={`w-full h-[72px] sm:h-[88px] md:h-[120px] px-5 sm:px-7 md:px-8 rounded-[20px] sm:rounded-[24px] border-2 text-[22px] sm:text-[27px] md:text-[32px] text-slate-900 placeholder:text-slate-500 focus:outline-none transition-all ${
+                className={`w-full h-[62px] sm:h-[68px] px-4 sm:px-5 rounded-[16px] sm:rounded-[18px] border-2 text-[18px] sm:text-[20px] text-slate-900 placeholder:text-slate-500 focus:outline-none transition-all ${
                   errorMessage
                     ? 'border-red-500 ring-2 ring-red-100'
                     : 'border-[#969696] focus:border-[#C72B62] focus:ring-3 focus:ring-[#C72B62]/15'
@@ -388,14 +388,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-[68px] sm:h-[82px] md:h-[96px] rounded-[20px] sm:rounded-[24px] bg-gradient-to-r from-[#F22255] to-[#D50066] hover:from-[#e51c4e] hover:to-[#c9005e] active:scale-[0.99] text-white font-semibold text-[22px] sm:text-[26px] md:text-[32px] transition-all shadow-[0_4px_16px_rgba(199,43,98,0.2)] flex items-center justify-center cursor-pointer disabled:opacity-60"
+              className="w-full h-[58px] sm:h-[62px] rounded-[16px] sm:rounded-[18px] bg-gradient-to-r from-[#F22255] to-[#D50066] hover:from-[#e51c4e] hover:to-[#c9005e] active:scale-[0.99] text-white font-semibold text-[18px] sm:text-[20px] transition-all shadow-[0_4px_16px_rgba(199,43,98,0.18)] flex items-center justify-center cursor-pointer disabled:opacity-60"
             >
               {loading ? <Loader2 size={24} className="animate-spin" /> : 'Continue'}
             </button>
 
-            <div className="relative flex items-center justify-center mt-8 sm:mt-9 md:mt-10 mb-7 sm:mb-8 md:mb-9">
+            <div className="relative flex items-center justify-center mt-6 sm:mt-7 mb-5 sm:mb-6">
               <div className="w-full border-t border-slate-200" />
-              <span className="absolute bg-white px-4 text-[20px] sm:text-[22px] md:text-[26px] text-slate-700 font-medium lowercase">
+              <span className="absolute bg-white px-3 text-[16px] sm:text-[17px] text-slate-700 font-medium lowercase">
                 or
               </span>
             </div>
@@ -405,10 +405,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="button"
                 onClick={() => handleSocialLogin()}
                 disabled={loading}
-                className="w-[84px] h-[84px] sm:w-[104px] sm:h-[104px] md:w-[120px] md:h-[120px] rounded-[20px] sm:rounded-[24px] border-2 border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 flex items-center justify-center transition-all cursor-pointer shadow-sm hover:shadow-md active:scale-[0.98] disabled:opacity-60"
+                className="w-[68px] h-[68px] sm:w-[76px] sm:h-[76px] rounded-[16px] sm:rounded-[18px] border-2 border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 flex items-center justify-center transition-all cursor-pointer shadow-sm hover:shadow-md active:scale-[0.98] disabled:opacity-60"
                 aria-label="Continue with Google"
               >
-                <svg className="w-8 h-8 sm:w-9 sm:h-9 md:w-[42px] md:h-[42px]" viewBox="0 0 24 24" aria-hidden="true">
+                <svg className="w-7 h-7 sm:w-8 sm:h-8" viewBox="0 0 24 24" aria-hidden="true">
                   <path
                     fill="#4285F4"
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -442,6 +442,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   }}
                   type="text"
                   inputMode="numeric"
+                  autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                  pattern="[0-9]*"
                   maxLength={1}
                   value={digit}
                   onChange={(e) => handleOtpChange(idx, e.target.value)}
