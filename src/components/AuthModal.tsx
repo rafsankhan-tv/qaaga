@@ -297,7 +297,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     setLoading(true);
     const { error } = await supabase.auth.signInWithOAuth({
-      provider,
+      provider: 'google',
       options: {
         redirectTo: getSiteUrl() || undefined,
       },
