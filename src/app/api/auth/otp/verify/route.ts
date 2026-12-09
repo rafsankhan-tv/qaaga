@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json(
         {
-          error: 'Valid email and 6-to-8 digit verification code are required.',
+          error: 'Valid email and exactly 6-digit verification code are required.',
           details: parsed.error.format(),
         },
         { status: 422 }
