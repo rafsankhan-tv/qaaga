@@ -18,7 +18,6 @@ import {
   Plus,
   Search,
   Settings,
-  Shield,
   User,
   X,
 } from 'lucide-react';
