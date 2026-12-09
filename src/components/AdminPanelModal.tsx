@@ -530,10 +530,13 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
   const panelCard = (
     <div
       onClick={(e) => e.stopPropagation()}
+      role="dialog"
+      aria-modal={standalone ? undefined : true}
+      aria-label="QAAGA admin panel"
       className={`bg-white border border-slate-200 w-full min-w-0 overflow-hidden ${
         standalone
           ? 'max-w-5xl mx-auto rounded-3xl shadow-sm my-4 sm:my-6'
-          : 'max-w-4xl max-h-[92vh] rounded-3xl shadow-2xl flex flex-col'
+          : 'max-w-4xl max-h-[calc(100dvh-2rem)] min-h-0 rounded-3xl shadow-2xl flex flex-col'
       }`}
     >
       {/* Top Admin Header */}
@@ -1925,7 +1928,8 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5"
+      data-lenis-prevent
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-5"
     >
       {panelCard}
     </div>

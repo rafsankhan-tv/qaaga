@@ -67,10 +67,16 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || typeof document === 'undefined') return;
-    const prevOverflow = document.body.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevDocumentOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    const lenis = (window as any).__lenis;
+    lenis?.stop?.();
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevDocumentOverflow;
+      lenis?.start?.();
     };
   }, [isOpen]);
 
@@ -93,9 +99,9 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
       aria-modal="true"
       aria-label="Search QAAGA Stays"
       data-lenis-prevent
-      className="fixed inset-0 z-[9999] h-[100dvh] w-full flex flex-col bg-slate-900/60 backdrop-blur-sm"
+      className="fixed inset-0 z-[300] h-[100dvh] min-h-0 w-full flex flex-col bg-slate-900/60 backdrop-blur-sm overscroll-contain"
     >
-      <div className="flex-1 flex flex-col bg-white overflow-hidden shadow-2xl max-w-lg mx-auto w-full h-full">
+      <div className="flex-1 min-h-0 flex flex-col bg-white overflow-hidden shadow-2xl max-w-lg mx-auto w-full h-full">
         {/* Top Header Bar */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-white shrink-0">
           <button

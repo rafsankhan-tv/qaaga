@@ -106,6 +106,31 @@ export default function UserDashboard({
     hostPhone?: string;
     listingTitle: string;
   } | null>(null);
+  const hasBlockingModal = Boolean(selectedBookingForPayment || cancelBookingId || contactHostModal);
+  useEffect(() => {
+    if (!hasBlockingModal || typeof document === 'undefined') return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousDocumentOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    const lenis = (window as any).__lenis;
+    lenis?.stop?.();
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousDocumentOverflow;
+      lenis?.start?.();
+    };
+  }, [hasBlockingModal]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (selectedBookingForPayment) setSelectedBookingForPayment(null);
+      else if (cancelBookingId) setCancelBookingId(null);
+      else if (contactHostModal) setContactHostModal(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cancelBookingId, contactHostModal, selectedBookingForPayment]);
 
   // Profile Edit State
   const [editName, setEditName] = useState('');
@@ -1207,8 +1232,8 @@ export default function UserDashboard({
 
       {/* MODAL: Upload Payment Slip */}
       {selectedBookingForPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-6 space-y-4">
+        <div data-lenis-prevent role="presentation" className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 overscroll-contain">
+          <div role="dialog" aria-modal="true" aria-label="Submit payment proof" className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-5 sm:p-6 space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Submit Payment Proof</h3>
@@ -1308,8 +1333,8 @@ export default function UserDashboard({
 
       {/* MODAL: Cancel Booking */}
       {cancelBookingId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md p-6 space-y-4">
+        <div data-lenis-prevent role="presentation" className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 overscroll-contain">
+          <div role="dialog" aria-modal="true" aria-label="Reservation action dialog" className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md p-5 sm:p-6 space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
             <h3 className="text-base font-bold text-slate-900">Cancel Reservation</h3>
             <p className="text-xs text-slate-500">
               Please provide a valid cancellation reason. Your host will be notified immediately.
@@ -1344,8 +1369,8 @@ export default function UserDashboard({
 
       {/* MODAL: Host Contact Information */}
       {contactHostModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md p-6 space-y-4">
+        <div data-lenis-prevent role="presentation" className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 overscroll-contain">
+          <div role="dialog" aria-modal="true" aria-label="Reservation action dialog" className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md p-5 sm:p-6 space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Host Contact Info</h3>

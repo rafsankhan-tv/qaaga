@@ -228,7 +228,8 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = React.memo(
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5"
+      data-lenis-prevent
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5"
     >
       <div
         role="dialog"
@@ -236,7 +237,7 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = React.memo(
         aria-labelledby="qaaga-listing-detail-title"
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] overflow-y-auto"
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain"
       >
         {/* Sticky Modal Top Bar */}
         <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-xs px-5 sm:px-7 py-4 border-b border-slate-100 flex items-center justify-between gap-3">

@@ -171,11 +171,14 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
   const shouldCollapse = isScrolled && !isManualExpand;
 
   const openMobileSearchTab = (tab: 'where' | 'when' | 'who' = 'where') => {
+    onCloseMenus();
+    onSetActivePopover(null);
     setMobileInitialTab(tab);
     setIsMobileModalOpen(true);
   };
 
   const openDesktopSearchPopover = (tab: 'where' | 'when' | 'who' = 'where') => {
+    onCloseMenus();
     setIsManualExpand(true);
     onSetActivePopover(tab);
   };
@@ -648,6 +651,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                   aria-label={isAuthenticated ? `${profile.fullName}'s profile` : 'Sign in or profile'}
                   onClick={() => {
                     onCloseMenus();
+                    onSetActivePopover(null);
                     if (isAuthenticated) {
                       onOpenProfileModal();
                     } else {
@@ -699,7 +703,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.96 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute right-0 top-11 sm:top-12 w-80 sm:w-96 bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.18)] border border-slate-200 py-3 z-[95] text-left"
+                  className="absolute right-0 top-11 sm:top-12 w-[min(24rem,calc(100vw-24px))] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.18)] border border-slate-200 py-3 z-[95] text-left"
                 >
                 {/* Header */}
                 <div className="px-4 pb-2.5 border-b border-slate-100 flex items-center justify-between">
@@ -881,7 +885,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.98 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute right-0 top-11 sm:top-12 w-[min(530px,calc(100vw-24px))] max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain bg-white rounded-[26px] shadow-[0_14px_40px_rgba(15,23,42,0.16)] border border-[#dedede] px-6 sm:px-7 py-5 sm:py-6 z-[95] text-left"
+                  className="absolute right-0 top-11 sm:top-12 w-[min(530px,calc(100vw-24px))] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain bg-white rounded-[26px] shadow-[0_14px_40px_rgba(15,23,42,0.16)] border border-[#dedede] px-6 sm:px-7 py-5 sm:py-6 z-[95] text-left"
                   role="menu"
                   aria-label="Account menu"
                 >
@@ -1330,7 +1334,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.98 }}
                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-1/4 md:-translate-x-1/4 md:mx-0 w-full max-w-[min(480px,calc(100vw-32px))] bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-5 z-[90] text-left ${
+                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-1/4 md:-translate-x-1/4 md:mx-0 w-full max-w-[min(480px,calc(100vw-32px))] max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-5 z-[90] text-left ${
                   shouldCollapse ? 'top-[50px] sm:top-[56px]' : 'top-[66px] sm:top-[74px]'
                 }`}
               >
@@ -1357,7 +1361,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.98 }}
                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-1/2 md:-translate-x-1/2 md:mx-0 w-full max-w-[min(760px,calc(100vw-32px))] bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-6 z-[90] text-left ${
+                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-1/2 md:-translate-x-1/2 md:mx-0 w-full max-w-[min(760px,calc(100vw-32px))] max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-6 z-[90] text-left ${
                   shouldCollapse ? 'top-[50px] sm:top-[56px]' : 'top-[66px] sm:top-[74px]'
                 }`}
               >
@@ -1402,7 +1406,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.98 }}
                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-auto md:mx-0 md:right-8 lg:right-16 w-full max-w-[min(400px,calc(100vw-32px))] bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-5 z-[90] text-left ${
+                className={`hidden md:block absolute left-0 right-0 mx-auto md:left-auto md:mx-0 md:right-8 lg:right-16 w-full max-w-[min(400px,calc(100vw-32px))] max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain bg-white rounded-3xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200 p-5 z-[90] text-left ${
                   shouldCollapse ? 'top-[50px] sm:top-[56px]' : 'top-[66px] sm:top-[74px]'
                 }`}
               >

@@ -158,7 +158,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     (profile.fullName && profile.fullName.trim().charAt(0).toUpperCase()) || 'S';
 
   return (
-    <div className="fixed inset-0 z-50 bg-white overflow-y-auto flex flex-col animate-in fade-in duration-200">
+    <div role="dialog" aria-modal="true" aria-label="Your profile" data-lenis-prevent className="fixed inset-0 z-[200] bg-white overflow-y-auto overscroll-contain flex flex-col animate-in fade-in duration-200">
       {/* =================================================================== */}
       {/* TOP HEADER: qaaga.com logo + right controls                         */}
       {/* =================================================================== */}
@@ -861,11 +861,22 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       {isEditing && (
         <div
           onClick={() => setIsEditing(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+          data-lenis-prevent
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsEditing(false);
+            }
+          }}
+          className="fixed inset-0 z-[220] flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4 animate-in fade-in duration-150"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit your profile"
+            className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-5 sm:p-6 space-y-5 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-lg font-bold text-slate-900">Edit Your Profile</h3>

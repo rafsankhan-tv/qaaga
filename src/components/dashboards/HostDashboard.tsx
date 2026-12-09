@@ -139,6 +139,33 @@ export default function HostDashboard({
   const [rejectBookingId, setRejectBookingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
 
+  const hasBlockingModal = Boolean(isAddModalOpen || viewPaymentProof || rejectBookingId || deleteConfirmId);
+  useEffect(() => {
+    if (!hasBlockingModal || typeof document === 'undefined') return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousDocumentOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    const lenis = (window as any).__lenis;
+    lenis?.stop?.();
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousDocumentOverflow;
+      lenis?.start?.();
+    };
+  }, [hasBlockingModal]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (viewPaymentProof) setViewPaymentProof(null);
+      else if (rejectBookingId) setRejectBookingId(null);
+      else if (deleteConfirmId) setDeleteConfirmId(null);
+      else if (isAddModalOpen) setIsAddModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [deleteConfirmId, isAddModalOpen, rejectBookingId, viewPaymentProof]);
+
   // Hydrate strictly from live Supabase Auth Session
   useEffect(() => {
     let active = true;
@@ -1444,8 +1471,10 @@ export default function HostDashboard({
 
       {/* MODAL: ADD / EDIT FURNISHED APARTMENT */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl p-6 sm:p-8 space-y-5 my-8 max-h-[90vh] overflow-y-auto">
+        <div data-lenis-prevent
+          role="presentation"
+          className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto overscroll-contain">
+          <div role="dialog" aria-modal="true" aria-label="Add or edit listing" className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl p-4 sm:p-8 space-y-5 my-2 max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">
@@ -1770,8 +1799,10 @@ export default function HostDashboard({
 
       {/* MODAL: Reject Booking Reason */}
       {rejectBookingId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md p-6 space-y-4">
+        <div data-lenis-prevent
+          role="presentation"
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 overscroll-contain">
+          <div role="dialog" aria-modal="true" aria-label="Host confirmation dialog" className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md p-5 sm:p-6 space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
             <h3 className="text-base font-bold text-slate-900">Decline Booking Request</h3>
             <p className="text-xs text-slate-500">
               Please specify why you cannot host this guest so they can book an alternate apartment.
@@ -1805,8 +1836,10 @@ export default function HostDashboard({
 
       {/* MODAL: View Payment Proof Details */}
       {viewPaymentProof && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-6 space-y-4">
+        <div data-lenis-prevent
+          role="presentation"
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-xs p-2 sm:p-4 overscroll-contain">
+          <div role="dialog" aria-modal="true" aria-label="Payment receipt details" className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-5 sm:p-6 space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Payment Receipt Details</h3>
@@ -1868,8 +1901,10 @@ export default function HostDashboard({
 
       {/* MODAL: Confirm Delete Property */}
       {deleteConfirmId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md p-6 space-y-4">
+        <div data-lenis-prevent
+          role="presentation"
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 overscroll-contain">
+          <div role="dialog" aria-modal="true" aria-label="Host confirmation dialog" className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md p-5 sm:p-6 space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
             <h3 className="text-base font-bold text-slate-900">Delete Property Listing?</h3>
             <p className="text-xs text-slate-500">
               This will permanently remove the property listing from Supabase. This action cannot be undone.

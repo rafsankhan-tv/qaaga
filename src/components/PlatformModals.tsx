@@ -187,11 +187,15 @@ export const HostStudioModal: React.FC<{
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5"
+      data-lenis-prevent
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-5"
+        role="dialog"
+        aria-modal="true"
+        aria-label="QAAGA dialog"
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5"
       >
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div>
@@ -687,11 +691,15 @@ export const MessagesInboxModal: React.FC<{
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5"
+      data-lenis-prevent
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-3xl h-[540px] max-h-[88vh] flex flex-col overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="QAAGA dialog"
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-3xl h-[min(540px,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] min-h-0 flex flex-col overflow-hidden"
       >
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <div>
@@ -820,11 +828,15 @@ export const TripsModal: React.FC<{
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5"
+      data-lenis-prevent
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 space-y-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="QAAGA dialog"
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4"
       >
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div>
@@ -935,11 +947,15 @@ export const CollectionExplorerModal: React.FC<{
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-6"
+      data-lenis-prevent
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-6xl 2xl:max-w-7xl min-[1920px]:max-w-[1700px] max-h-[90vh] flex flex-col overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="QAAGA dialog"
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[calc(100dvh-2rem)] min-h-0 flex flex-col overflow-hidden"
       >
         <div className="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -1058,11 +1074,15 @@ export const ProfileModal: React.FC<{
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+      data-lenis-prevent
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-label="QAAGA dialog"
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-4 sm:p-6 space-y-5 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain"
       >
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-3">
@@ -1236,11 +1256,15 @@ export const HelpCenterModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+      data-lenis-prevent
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-6 space-y-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="QAAGA dialog"
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-4 sm:p-6 space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain"
       >
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2.5">

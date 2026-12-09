@@ -253,6 +253,22 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   const [explorerOnlyFavorites, setExplorerOnlyFavorites] = useState<boolean>(false);
   const [explorerSort, setExplorerSort] = useState<SortOption>('recommended');
 
+  const hasBlockingModal = Boolean(selectedListing || isHostModalOpen || isMessagesOpen || isTripsOpen || isProfileOpen || isHelpOpen || isAdminOpen || isAuthModalOpen || explorerCollection);
+  useEffect(() => {
+    if (!hasBlockingModal || typeof document === 'undefined') return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousDocumentOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    const lenis = (window as any).__lenis;
+    lenis?.stop?.();
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousDocumentOverflow;
+      lenis?.start?.();
+    };
+  }, [hasBlockingModal]);
+
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -580,26 +596,26 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     } catch {}
   }, [currency, hydrated]);
 
-  // Global Escape handler for modals & popovers
+  // Dismiss only the topmost open layer so nested dialogs do not all disappear together.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setActivePopover(null);
-        setIsNotifOpen(false);
-        setIsAccountOpen(false);
-        setSelectedListing(null);
-        setIsHostModalOpen(false);
-        setIsMessagesOpen(false);
-        setIsTripsOpen(false);
-        setIsProfileOpen(false);
-        setIsHelpOpen(false);
-        setIsAdminOpen(false);
-        setExplorerCollection(null);
-      }
+      if (e.key !== 'Escape') return;
+      if (isAuthModalOpen) setIsAuthModalOpen(false);
+      else if (isAdminOpen) setIsAdminOpen(false);
+      else if (isHelpOpen) setIsHelpOpen(false);
+      else if (isProfileOpen) setIsProfileOpen(false);
+      else if (isMessagesOpen) setIsMessagesOpen(false);
+      else if (isTripsOpen) setIsTripsOpen(false);
+      else if (isHostModalOpen) setIsHostModalOpen(false);
+      else if (selectedListing) setSelectedListing(null);
+      else if (explorerCollection) setExplorerCollection(null);
+      else if (isNotifOpen) setIsNotifOpen(false);
+      else if (isAccountOpen) setIsAccountOpen(false);
+      else if (activePopover) setActivePopover(null);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [activePopover, explorerCollection, isAccountOpen, isAdminOpen, isAuthModalOpen, isHelpOpen, isHostModalOpen, isMessagesOpen, isNotifOpen, isProfileOpen, isTripsOpen, selectedListing]);
 
   const handleUpdateBranding = useCallback(
     async (next: SiteBranding, toastMsg?: string) => {
@@ -1465,6 +1481,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         notifications={notifications}
         isNotifOpen={isNotifOpen}
         onToggleNotif={() => {
+          setActivePopover(null);
           setIsAccountOpen(false);
           setIsNotifOpen((prev) => !prev);
         }}
@@ -1474,6 +1491,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         onClickNotification={handleClickNotification}
         isAccountOpen={isAccountOpen}
         onToggleAccount={() => {
+          setActivePopover(null);
           setIsNotifOpen(false);
           setIsAccountOpen((prev) => !prev);
         }}
@@ -2408,7 +2426,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[100] bg-slate-950 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs sm:text-sm max-w-[92vw]"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[260]" bg-slate-950 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs sm:text-sm max-w-[92vw]"
         >
           <span className="truncate">{toast.message}</span>
           {toast.onUndo && (
