@@ -2426,7 +2426,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[260]" bg-slate-950 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs sm:text-sm max-w-[92vw]"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[260] bg-slate-950 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs sm:text-sm max-w-[92vw]"
         >
           <span className="truncate">{toast.message}</span>
           {toast.onUndo && (
