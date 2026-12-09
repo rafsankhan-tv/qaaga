@@ -442,7 +442,9 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
       }, true);
 
       setAdminListings((prev) =>
-        prev.map((item) => item.id === editingListingId ? { ...item, ...updated } : item)
+        prev.map((item) => item.id === editingListingId
+          ? { ...item, ...updated, status: current.status || 'pending_approval' }
+          : item)
       );
       setEditingListingId(null);
       setEditingListingDraft(null);
