@@ -1520,6 +1520,30 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           setIsAuthModalOpen(true);
           navigateTo('/login');
         }}
+        onLogout={async () => {
+          try {
+            await signOutFromSupabase();
+            const guest: GuestProfile = {
+              fullName: 'Guest User',
+              email: '',
+              city: 'Kuala Lumpur',
+              verified: false,
+              role: 'guest',
+            };
+            setProfile(guest);
+            setBookings([]);
+            setThreads([]);
+            setNotifications([]);
+            setIsProfileOpen(false);
+            setIsAuthModalOpen(false);
+            showToast({ message: 'Signed out successfully' });
+            navigateTo('/');
+          } catch (err) {
+            showToast({
+              message: err instanceof Error ? err.message : 'Unable to sign out. Please try again.',
+            });
+          }
+        }}
       />
 
       {/* =================================================================== */}
