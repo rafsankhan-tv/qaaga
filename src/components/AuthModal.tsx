@@ -16,8 +16,6 @@ import {
   getSiteUrl,
   getSupabase,
   isSupabaseConfigured,
-  testSupabaseConnection,
-  SupabaseTestResult,
 } from '@/lib/supabaseClient';
 import { saveUserProfileToDatabase } from '@/lib/supabaseService';
 
@@ -54,11 +52,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [bioInput, setBioInput] = useState('');
   const [avatarIndex, setAvatarIndex] = useState(0);
 
-  // Live Supabase Connection status
-  const [showConfig, setShowConfig] = useState(false);
-  const [testResult, setTestResult] = useState<SupabaseTestResult | null>(null);
-  const [testingConnection, setTestingConnection] = useState(false);
-
   const digitRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const AVATAR_OPTIONS = [
@@ -74,7 +67,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setStep('input');
       setOtpDigits(['', '', '', '', '', '']);
       setErrorMessage('');
-      testSupabaseConnection().then(setTestResult).catch(() => {});
     }
   }, [isOpen]);
 
@@ -293,7 +285,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handleSocialLogin = async (provider: 'google' | 'apple') => {
+  const handleSocialLogin = async () => {
     setErrorMessage('');
     const supabase = getSupabase();
     if (!supabase || !isSupabaseConfigured()) {
@@ -316,24 +308,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handleTestConnection = async () => {
-    setTestingConnection(true);
-    const result = await testSupabaseConnection();
-    setTestResult(result);
-    setTestingConnection(false);
-    onShowToast({ message: result.message });
-  };
-
-  const isConnected = Boolean(testResult?.connected);
-
   return (
     <div
-      className="fixed inset-0 z-[220] flex items-center justify-center p-2 sm:p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-[220] flex items-center justify-center p-2 sm:p-4 bg-slate-950/40 backdrop-blur-[1px] animate-in fade-in duration-200"
       data-lenis-prevent
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-[500px] bg-white rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.28)] border border-slate-100 overflow-hidden text-slate-900 transition-all p-5 sm:p-8 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain"
+        className="relative flex w-full max-w-[960px] h-[min(976px,calc(100dvh-32px))] flex-col justify-center bg-white rounded-[28px] sm:rounded-[40px] shadow-[0_25px_70px_rgba(0,0,0,0.28)] border border-slate-100 overflow-y-auto overscroll-contain text-slate-900 px-5 sm:px-8 md:px-12 py-10 sm:py-12"
         role="dialog"
         aria-modal="true"
         aria-label="Log in or sign up"
@@ -343,69 +325,60 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="absolute top-5 right-5 w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+          className="absolute top-5 right-5 sm:top-7 sm:right-7 md:top-8 md:right-8 w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-700 hover:text-slate-950 transition-colors cursor-pointer"
         >
           <X size={19} />
         </button>
 
-        <div className="flex flex-col items-center justify-center pt-1 pb-3 text-center">
-          <div className="flex items-center justify-center">
-            <BrandLogo branding={branding} variant="header" />
+        <div className="flex flex-col items-center justify-center text-center">
+          <div className="flex min-h-[56px] sm:min-h-[68px] items-center justify-center">
+            <BrandLogo branding={{ ...branding, size: 'lg' }} variant="header" />
           </div>
 
-          <h2 className="text-[22px] sm:text-[24px] font-bold text-slate-950 mt-3.5 tracking-tight">
+          <h2 className="text-[30px] sm:text-[42px] md:text-[50px] leading-[1.1] font-bold text-slate-950 mt-7 sm:mt-8 tracking-tight">
             {step === 'input' && 'Log in or sign up'}
             {step === 'otp' && 'Enter verification code'}
             {step === 'complete_profile' && 'Complete your profile'}
             {step === 'success' && 'Account verified!'}
           </h2>
 
-          {step === 'input' && (
-            <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-sm">
-              Enter your email to receive a one-time Supabase verification code.
-            </p>
-          )}
-
           {step === 'otp' && (
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            <p className="text-sm sm:text-base text-slate-500 mt-3">
               Enter the 6-digit code emailed to{' '}
               <span className="font-semibold text-slate-900">{emailInput}</span>
             </p>
           )}
 
           {step === 'complete_profile' && (
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            <p className="text-sm sm:text-base text-slate-500 mt-3">
               Add your name and details to finalize your qaaga.com profile.
             </p>
           )}
         </div>
 
         {step === 'input' && (
-          <form onSubmit={handleSendOtp} className="space-y-4 pt-1">
-            <div className="space-y-1.5 text-left">
-              <label htmlFor="qaaga-auth-input" className="block text-xs font-semibold text-slate-700">
-                Email address
-              </label>
-              <div className="relative">
-                <input
-                  id="qaaga-auth-input"
-                  type="email"
-                  value={emailInput}
-                  onChange={(e) => {
-                    setEmailInput(e.target.value);
-                    if (errorMessage) setErrorMessage('');
-                  }}
-                  placeholder="name@example.com"
-                  autoFocus
-                  className={`w-full px-4 py-3.5 sm:py-4 rounded-xl border text-sm sm:text-base text-slate-900 placeholder:text-slate-400 focus:outline-none transition-all ${
-                    errorMessage
-                      ? 'border-red-500 ring-2 ring-red-100'
-                      : 'border-slate-300 focus:border-[#C72B62] focus:ring-3 focus:ring-[#C72B62]/15'
-                  }`}
-                />
-              </div>
+          <form onSubmit={handleSendOtp} className="mt-12 sm:mt-14 md:mt-16 w-full space-y-7 sm:space-y-8">
+            <div className="space-y-2 text-left">
+              <input
+                id="qaaga-auth-input"
+                type="email"
+                value={emailInput}
+                onChange={(e) => {
+                  setEmailInput(e.target.value);
+                  if (errorMessage) setErrorMessage('');
+                }}
+                placeholder="Email address"
+                aria-label="Email address"
+                autoComplete="email"
+                autoFocus
+                className={`w-full h-[72px] sm:h-[88px] md:h-[120px] px-5 sm:px-7 md:px-8 rounded-[20px] sm:rounded-[24px] border-2 text-[22px] sm:text-[27px] md:text-[32px] text-slate-900 placeholder:text-slate-500 focus:outline-none transition-all ${
+                  errorMessage
+                    ? 'border-red-500 ring-2 ring-red-100'
+                    : 'border-[#969696] focus:border-[#C72B62] focus:ring-3 focus:ring-[#C72B62]/15'
+                }`}
+              />
               {errorMessage && (
-                <p className="text-xs text-red-600 font-medium px-1 flex items-center gap-1">
+                <p className="text-xs sm:text-sm text-red-600 font-medium px-1 flex items-center gap-1">
                   <AlertTriangle size={13} className="shrink-0" />
                   <span>{errorMessage}</span>
                 </p>
@@ -415,26 +388,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 sm:py-4 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] active:scale-[0.99] text-white font-semibold text-base transition-all shadow-[0_4px_16px_rgba(199,43,98,0.25)] flex items-center justify-center cursor-pointer disabled:opacity-60"
+              className="w-full h-[68px] sm:h-[82px] md:h-[96px] rounded-[20px] sm:rounded-[24px] bg-gradient-to-r from-[#F22255] to-[#D50066] hover:from-[#e51c4e] hover:to-[#c9005e] active:scale-[0.99] text-white font-semibold text-[22px] sm:text-[26px] md:text-[32px] transition-all shadow-[0_4px_16px_rgba(199,43,98,0.2)] flex items-center justify-center cursor-pointer disabled:opacity-60"
             >
-              {loading ? <Loader2 size={20} className="animate-spin" /> : 'Continue'}
+              {loading ? <Loader2 size={24} className="animate-spin" /> : 'Continue'}
             </button>
 
-            <div className="relative flex items-center justify-center my-5">
+            <div className="relative flex items-center justify-center mt-8 sm:mt-9 md:mt-10 mb-7 sm:mb-8 md:mb-9">
               <div className="w-full border-t border-slate-200" />
-              <span className="absolute bg-white px-3 text-xs text-slate-500 font-medium lowercase">
+              <span className="absolute bg-white px-4 text-[20px] sm:text-[22px] md:text-[26px] text-slate-700 font-medium lowercase">
                 or
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3.5">
+            <div className="flex items-center justify-center">
               <button
                 type="button"
-                onClick={() => handleSocialLogin('google')}
-                className="w-full h-12 rounded-2xl border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-[0.98]"
+                onClick={() => handleSocialLogin()}
+                disabled={loading}
+                className="w-[84px] h-[84px] sm:w-[104px] sm:h-[104px] md:w-[120px] md:h-[120px] rounded-[20px] sm:rounded-[24px] border-2 border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 flex items-center justify-center transition-all cursor-pointer shadow-sm hover:shadow-md active:scale-[0.98] disabled:opacity-60"
                 aria-label="Continue with Google"
               >
-                <svg className="w-5 h-5" viewBox="0 0 24 24">
+                <svg className="w-8 h-8 sm:w-9 sm:h-9 md:w-[42px] md:h-[42px]" viewBox="0 0 24 24" aria-hidden="true">
                   <path
                     fill="#4285F4"
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -453,61 +427,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   />
                 </svg>
               </button>
-
-              <button
-                type="button"
-                onClick={() => handleSocialLogin('apple')}
-                className="w-full h-12 rounded-2xl border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-[0.98]"
-                aria-label="Continue with Apple"
-              >
-                <svg className="w-5 h-5 fill-slate-950" viewBox="0 0 24 24">
-                  <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.62-.75 1.04-1.8 0.93-2.85-.9.04-1.98.6-2.63 1.36-.56.65-.99 1.72-.88 2.76 1.01.08 2.02-.52 2.58-1.27z" />
-                </svg>
-              </button>
             </div>
-
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-              {isConnected ? (
-                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Supabase Auth Ready
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                  {testResult?.configured ? 'Supabase Unreachable' : 'Supabase Not Configured'}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowConfig(!showConfig)}
-                className="text-[#C72B62] hover:underline cursor-pointer font-medium"
-              >
-                {showConfig ? 'Hide status' : 'Connection status'}
-              </button>
-            </div>
-
-            {showConfig && (
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-left space-y-2 text-xs">
-                <p className="font-semibold text-slate-800">Environment-Controlled Supabase Auth</p>
-                <p className="text-[11px] text-slate-600">
-                  Credentials are loaded strictly from server environment variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
-                </p>
-                <button
-                  type="button"
-                  onClick={handleTestConnection}
-                  disabled={testingConnection}
-                  className="px-3 py-1 bg-white border border-slate-300 hover:border-slate-400 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer"
-                >
-                  {testingConnection ? 'Testing...' : 'Test Live Connection'}
-                </button>
-                {testResult && (
-                  <p className={`text-[11px] font-medium ${testResult.connected ? 'text-emerald-600' : 'text-amber-700'}`}>
-                    {testResult.message}
-                  </p>
-                )}
-              </div>
-            )}
           </form>
         )}
 
