@@ -770,6 +770,8 @@ export interface PropertyRecord extends QaagaListing {
   priceDaily?: number;
   priceWeekly?: number;
   priceMonthly?: number;
+  bathrooms?: number;
+  beds?: number;
   status?: 'active' | 'inactive' | 'pending_approval' | 'rejected';
   isFeatured?: boolean;
   facilities?: Record<string, boolean>;
