@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       email: cleanEmail,
-      message: `A real 6-digit verification code has been emailed to ${cleanEmail}.`,
+      message: `A real 8-digit verification code has been emailed to ${cleanEmail}.`,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to dispatch OTP';
