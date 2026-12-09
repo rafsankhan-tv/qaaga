@@ -35,7 +35,7 @@ export const OtpVerifySchema = z.object({
   code: z
     .string()
     .trim()
-    .regex(/^\d{6,8}$/, 'Verification code must be 6 to 8 digits'),
+    .regex(/^\d{6}$/, 'Verification code must be exactly 6 digits'),
   fullName: z.string().trim().max(80).optional(),
   role: z.enum(['customer', 'guest', 'host']).optional().default('customer'),
 });
