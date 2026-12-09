@@ -39,7 +39,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 }) => {
   const [emailInput, setEmailInput] = useState('');
   const [step, setStep] = useState<'input' | 'otp' | 'complete_profile' | 'success'>('input');
-  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
+  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -145,13 +145,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const newDigits = [...otpDigits];
 
     if (cleaned.length > 1) {
-      const pasted = cleaned.slice(0, 6).split('');
+      const startIndex = cleaned.length >= 8 ? 0 : index;
+      const pasted = cleaned.slice(0, 8 - startIndex).split('');
       pasted.forEach((char, idx) => {
-        newDigits[idx] = char;
+        newDigits[startIndex + idx] = char;
       });
       setOtpDigits(newDigits);
-      if (pasted.length === 6) {
+      if (newDigits.every((digit) => digit.length === 1)) {
         handleVerifyOtp(newDigits.join(''));
+      } else {
+        digitRefs.current[Math.min(startIndex + pasted.length, 7)]?.focus();
       }
       return;
     }
@@ -159,7 +162,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     newDigits[index] = cleaned;
     setOtpDigits(newDigits);
 
-    if (cleaned && index < 5) {
+    if (cleaned && index < 7) {
       digitRefs.current[index + 1]?.focus();
     }
 
@@ -176,8 +179,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleVerifyOtp = async (codeToVerify?: string) => {
     const code = codeToVerify || otpDigits.join('');
-    if (code.length < 6) {
-      setErrorMessage('Please enter the full 6-digit verification code');
+    if (code.length !== 8) {
+      setErrorMessage('Please enter the full 8-digit verification code');
       return;
     }
 
@@ -344,7 +347,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           {step === 'otp' && (
             <p className="text-sm sm:text-base text-slate-500 mt-3">
-              Enter the 6-digit code emailed to{' '}
+              Enter the 8-digit code emailed to{' '}
               <span className="font-semibold text-slate-900">{emailInput}</span>
             </p>
           )}
@@ -433,7 +436,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {step === 'otp' && (
           <div className="space-y-4 pt-2 text-center">
-            <div className="flex items-center justify-center gap-2 sm:gap-2.5">
+            <div className="flex items-center justify-center gap-1 sm:gap-2">
               {otpDigits.map((digit, idx) => (
                 <input
                   key={idx}
@@ -448,7 +451,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={digit}
                   onChange={(e) => handleOtpChange(idx, e.target.value)}
                   onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                  className="w-11 h-13 sm:w-12 sm:h-14 text-center text-xl font-bold rounded-xl border border-slate-300 focus:border-[#C72B62] focus:ring-3 focus:ring-[#C72B62]/15 focus:outline-none transition-all tabular-nums text-slate-900 bg-white"
+                  className="w-8 h-10 sm:w-10 sm:h-12 text-center text-base sm:text-lg font-bold rounded-lg sm:rounded-xl border border-slate-300 focus:border-[#C72B62] focus:ring-3 focus:ring-[#C72B62]/15 focus:outline-none transition-all tabular-nums text-slate-900 bg-white"
                 />
               ))}
             </div>
