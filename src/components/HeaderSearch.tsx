@@ -6,13 +6,18 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   Bell,
   CalendarCheck2,
+  ChevronDown,
+  CircleUserRound,
+  Compass,
+  Globe2,
   Heart,
   HelpCircle,
-  LayoutDashboard,
+  LogOut,
   Menu,
   MessageSquare,
   Plus,
   Search,
+  Settings,
   Shield,
   User,
   X,
@@ -95,6 +100,7 @@ interface HeaderSearchProps {
   onOpenHelpModal: () => void;
   onOpenAdminModal: () => void;
   onOpenAuthModal: () => void;
+  onLogout: () => void;
 }
 
 export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
@@ -149,6 +155,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
   onOpenHelpModal,
   onOpenAdminModal,
   onOpenAuthModal,
+  onLogout,
 }) => {
   const searchRef = useRef<HTMLDivElement | null>(null);
   const compactPillRef = useRef<HTMLDivElement | null>(null);
@@ -159,6 +166,8 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
   const [isManualExpand, setIsManualExpand] = useState(false);
   const [isMobileModalOpen, setIsMobileModalOpen] = useState(false);
   const [mobileInitialTab, setMobileInitialTab] = useState<'where' | 'when' | 'who'>('where');
+  const [isCurrencyOpen, setIsCurrencyOpen] = useState(false);
+  const isAuthenticated = Boolean(profile.email?.trim());
 
   const shouldCollapse = isScrolled && !isManualExpand;
 
@@ -637,17 +646,17 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                 {/* User Profile Circle */}
                 <button
                   type="button"
-                  aria-label={profile.verified ? `${profile.fullName}'s profile` : 'Sign in or profile'}
+                  aria-label={isAuthenticated ? `${profile.fullName}'s profile` : 'Sign in or profile'}
                   onClick={() => {
                     onCloseMenus();
-                    if (profile.verified) {
+                    if (isAuthenticated) {
                       onOpenProfileModal();
                     } else {
                       onOpenAuthModal();
                     }
                   }}
                   className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 relative transition-all cursor-pointer active:scale-95 ${
-                    profile.verified
+                    isAuthenticated
                       ? 'bg-[#FF2E5B] text-white'
                       : 'bg-[#B4B4B4] hover:bg-[#9E9E9E] text-white'
                   }`}
@@ -658,7 +667,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                       alt={profile.fullName}
                       className="w-full h-full rounded-full object-cover"
                     />
-                  ) : profile.verified ? (
+                  ) : isAuthenticated ? (
                     <span className="text-xs font-bold text-white uppercase select-none">
                       {profile.fullName.charAt(0) || 'U'}
                     </span>
@@ -670,7 +679,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                 {/* Hamburger Menu Circle */}
                 <button
                   type="button"
-                  aria-label={profile.verified ? `${profile.fullName}'s account menu` : 'Main account menu'}
+                  aria-label={isAuthenticated ? `${profile.fullName}'s account menu` : 'Main account menu'}
                   onClick={onToggleAccount}
                   className="w-9 h-9 rounded-full bg-[#B4B4B4] hover:bg-[#9E9E9E] text-white flex items-center justify-center shrink-0 relative transition-all cursor-pointer active:scale-95"
                 >
@@ -865,108 +874,197 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
             )}
           </AnimatePresence>
 
-            {/* Account / Profile Dropdown Menu */}
+            {/* Account menu: show separate signed-out and signed-in layouts */}
             <AnimatePresence>
               {isAccountOpen && (
                 <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.98 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute right-0 top-11 sm:top-12 w-72 bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.16)] border border-slate-200 py-2 z-[95] text-left"
+                  className="absolute right-0 top-11 sm:top-12 w-[min(530px,calc(100vw-24px))] max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain bg-white rounded-[26px] shadow-[0_14px_40px_rgba(15,23,42,0.16)] border border-[#dedede] px-6 sm:px-7 py-5 sm:py-6 z-[95] text-left"
+                  role="menu"
+                  aria-label="Account menu"
                 >
-                {/* Primary Log In or Sign Up Button */}
-                <div className="p-1.5 border-b border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onCloseMenus();
-                      onOpenAuthModal();
-                    }}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#C72B62]/[0.08] hover:bg-[#C72B62]/[0.15] text-[#C72B62] font-semibold cursor-pointer text-left transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <User size={15} />
-                      <span>Log in or sign up</span>
-                    </span>
-                    <span className="text-[10px] bg-[#C72B62] text-white px-2 py-0.5 rounded-full font-bold">
-                      OTP
-                    </span>
-                  </button>
-                </div>
+                  {isAuthenticated ? (
+                    <>
+                      <div className="space-y-0.5">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onCloseMenus();
+                            onOpenWishlist();
+                          }}
+                          className="w-full flex items-center gap-4 px-3 py-3 rounded-xl text-[17px] leading-6 font-medium text-[#222] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                        >
+                          <Heart size={27} strokeWidth={1.9} />
+                          <span>Wishlists</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onCloseMenus();
+                            onOpenTrips();
+                          }}
+                          className="w-full flex items-center gap-4 px-3 py-3 rounded-xl text-[17px] leading-6 font-medium text-[#222] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                        >
+                          <Compass size={27} strokeWidth={1.9} />
+                          <span>Trips</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onCloseMenus();
+                            onOpenMessages();
+                          }}
+                          className="w-full flex items-center gap-4 px-3 py-3 rounded-xl text-[17px] leading-6 font-medium text-[#222] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                        >
+                          <MessageSquare size={27} strokeWidth={1.9} />
+                          <span>Messages</span>
+                          {unreadThreadsCount > 0 && (
+                            <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-[#C72B62] text-white text-xs font-bold flex items-center justify-center">
+                              {unreadThreadsCount}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onCloseMenus();
+                            onOpenProfileModal();
+                          }}
+                          className="w-full flex items-center gap-4 px-3 py-3 rounded-xl text-[17px] leading-6 font-medium text-[#222] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                        >
+                          <CircleUserRound size={27} strokeWidth={1.9} />
+                          <span>Profile</span>
+                        </button>
+                      </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onCloseMenus();
-                    onOpenProfileModal();
-                  }}
-                  className="w-full px-4 py-2.5 border-b border-slate-100 text-left hover:bg-slate-50 transition-colors cursor-pointer"
-                >
-                  <p className="text-xs font-bold text-slate-900 truncate">{profile.fullName}</p>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    {profile.email} · Edit profile
-                  </p>
-                </button>
+                      <div className="border-t border-[#dedede] my-3.5" />
 
-                <div className="p-1.5 space-y-0.5 text-[13px] text-slate-700">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onToggleNotif();
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 font-medium cursor-pointer"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Bell size={14} className="text-[#C72B62]" />
-                      <span>Notifications</span>
-                    </span>
-                    <span className="text-xs font-bold text-[#C72B62] tabular-nums">
-                      {totalAlertsCount > 0 ? totalAlertsCount : notifications.length}
-                    </span>
-                  </button>
+                      <div className="space-y-0.5">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => onToggleNotif()}
+                          className="w-full flex items-center gap-4 px-3 py-3 rounded-xl text-[17px] leading-6 font-normal text-[#222] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                        >
+                          <Bell size={27} strokeWidth={1.9} />
+                          <span>Notifications</span>
+                          {totalAlertsCount > 0 && (
+                            <span className="ml-auto text-xs font-semibold text-slate-500 tabular-nums">
+                              {totalAlertsCount}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onCloseMenus();
+                            onOpenProfileModal();
+                          }}
+                          className="w-full flex items-center gap-4 px-3 py-3 rounded-xl text-[17px] leading-6 font-normal text-[#222] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                        >
+                          <Settings size={27} strokeWidth={1.9} />
+                          <span>Account settings</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          aria-expanded={isCurrencyOpen}
+                          onClick={() => setIsCurrencyOpen((open) => !open)}
+                          className="w-full flex items-center gap-4 px-3 py-3 rounded-xl text-[17px] leading-6 font-normal text-[#222] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                        >
+                          <Globe2 size={27} strokeWidth={1.9} />
+                          <span>Languages &amp; currency</span>
+                          <ChevronDown size={17} className={`ml-auto transition-transform ${isCurrencyOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                        {isCurrencyOpen && (
+                          <div className="mx-3 mb-2 rounded-2xl bg-slate-50 border border-slate-100 p-3">
+                            <p className="text-xs font-semibold text-slate-500 mb-2">Language</p>
+                            <p className="text-sm text-slate-800 mb-3">English (US)</p>
+                            <p className="text-xs font-semibold text-slate-500 mb-2">Currency</p>
+                            <div className="grid grid-cols-4 gap-2">
+                              {(['USD', 'MYR', 'EUR', 'BDT'] as CurrencyCode[]).map((code) => (
+                                <button
+                                  key={code}
+                                  type="button"
+                                  onClick={() => onChangeCurrency(code)}
+                                  className={`rounded-xl py-2 text-xs font-semibold transition-colors cursor-pointer ${currency === code ? 'bg-white text-[#C72B62] shadow-sm ring-1 ring-[#C72B62]/20' : 'bg-white text-slate-600 hover:text-slate-900'}`}
+                                >
+                                  {code}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onCloseMenus();
+                            onOpenHelpModal();
+                          }}
+                          className="w-full flex items-center gap-4 px-3 py-3 rounded-xl text-[17px] leading-6 font-normal text-[#222] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                        >
+                          <HelpCircle size={27} strokeWidth={1.9} />
+                          <span>Help Center</span>
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="space-y-0.5">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-expanded={isCurrencyOpen}
+                        onClick={() => setIsCurrencyOpen((open) => !open)}
+                        className="w-full flex items-center gap-4 px-3 py-3 rounded-xl text-[17px] leading-6 font-normal text-[#222] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                      >
+                        <Globe2 size={27} strokeWidth={1.9} />
+                        <span>Languages &amp; currency</span>
+                        <ChevronDown size={17} className={`ml-auto transition-transform ${isCurrencyOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                      {isCurrencyOpen && (
+                        <div className="mx-3 mb-2 rounded-2xl bg-slate-50 border border-slate-100 p-3">
+                          <p className="text-xs font-semibold text-slate-500 mb-2">Language</p>
+                          <p className="text-sm text-slate-800 mb-3">English (US)</p>
+                          <p className="text-xs font-semibold text-slate-500 mb-2">Currency</p>
+                          <div className="grid grid-cols-4 gap-2">
+                            {(['USD', 'MYR', 'EUR', 'BDT'] as CurrencyCode[]).map((code) => (
+                              <button
+                                key={code}
+                                type="button"
+                                onClick={() => onChangeCurrency(code)}
+                                className={`rounded-xl py-2 text-xs font-semibold transition-colors cursor-pointer ${currency === code ? 'bg-white text-[#C72B62] shadow-sm ring-1 ring-[#C72B62]/20' : 'bg-white text-slate-600 hover:text-slate-900'}`}
+                              >
+                                {code}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onCloseMenus();
+                          onOpenHelpModal();
+                        }}
+                        className="w-full flex items-center gap-4 px-3 py-3 rounded-xl text-[17px] leading-6 font-normal text-[#222] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                      >
+                        <HelpCircle size={27} strokeWidth={1.9} />
+                        <span>Help Center</span>
+                      </button>
+                    </div>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onCloseMenus();
-                      onOpenMessages();
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 font-medium cursor-pointer"
-                  >
-                    <span>Messages</span>
-                    <span className="text-xs font-bold text-[#C72B62] tabular-nums">
-                      {threadsCount}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onCloseMenus();
-                      onOpenTrips();
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 font-medium cursor-pointer"
-                  >
-                    <span>Trips & Reservations</span>
-                    <span className="text-xs font-bold text-[#C72B62] tabular-nums">
-                      {bookingsCount}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onCloseMenus();
-                      onOpenWishlist();
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 font-medium cursor-pointer"
-                  >
-                    <span>Wishlist</span>
-                    <span className="text-xs font-semibold text-slate-500 tabular-nums">
-                      {wishlistCount}
-                    </span>
-                  </button>
+                  <div className="border-t border-[#dedede] my-3.5" />
 
                   <button
                     type="button"
@@ -974,94 +1072,101 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
                       onCloseMenus();
                       onOpenHostModal();
                     }}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#C72B62]/[0.06] hover:bg-[#C72B62]/[0.12] text-[#C72B62] font-semibold cursor-pointer"
+                    className="w-full flex items-center justify-between gap-4 px-3 py-3 rounded-xl text-left hover:bg-slate-50 transition-colors cursor-pointer"
                   >
-                    <span>Become a host</span>
-                    <Plus size={15} strokeWidth={2.4} />
+                    <span className="min-w-0">
+                      <span className="block text-[17px] leading-6 font-semibold text-[#222]">Become a host</span>
+                      <span className="block max-w-[330px] text-[15px] leading-[1.4] text-[#717171]">
+                        It's easy to start hosting and earn extra income.
+                      </span>
+                    </span>
+                    <svg
+                      viewBox="0 0 64 88"
+                      aria-hidden="true"
+                      className="w-12 h-[68px] shrink-0"
+                    >
+                      <ellipse cx="33" cy="82" rx="18" ry="3" fill="#e8e8e8" />
+                      <circle cx="33" cy="12" r="6" fill="#d9a77f" />
+                      <path d="M27 10c1-7 12-8 14 0l-2 3H28z" fill="#302a29" />
+                      <path d="M25 21c5-5 13-4 17 1l4 19-6 6-20-2-3-14z" fill="#c72b62" />
+                      <path d="M25 24 15 31 8 23l-3 3 8 13 14-7" fill="#d9a77f" />
+                      <path d="m40 24 9 9 5-7 3 2-6 14-13-8" fill="#d9a77f" />
+                      <path d="m21 43 18 1-2 20-9 1-9-20z" fill="#353535" />
+                      <path d="m23 61 7 2-4 17-6 1-1-3zM36 62l6-1 3 17-6 2-5-13z" fill="#555" />
+                      <path d="m19 79 8 1-1 4H16zM39 79l7-1 5 4-1 2H37z" fill="#292929" />
+                    </svg>
                   </button>
 
-                  <div className="pt-1 mt-1 border-t border-slate-100 space-y-0.5">
-                    <Link
-                      href="/user/dashboard"
-                      prefetch={true}
-                      onClick={onCloseMenus}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 font-medium text-slate-700"
+                  <div className="border-t border-[#dedede] my-3.5" />
+
+                  <div className="space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCloseMenus();
+                        onOpenHelpModal();
+                      }}
+                      className="w-full px-3 py-3 rounded-xl text-left text-[17px] leading-6 text-[#222] hover:bg-slate-50 transition-colors cursor-pointer"
                     >
-                      <span className="inline-flex items-center gap-2">
-                        <LayoutDashboard size={14} className="text-[#C72B62]" />
-                        <span>Customer Dashboard</span>
-                      </span>
-                    </Link>
-                    <Link
-                      href="/host/dashboard"
-                      prefetch={true}
-                      onClick={onCloseMenus}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 font-medium text-slate-700"
+                      Refer a Host
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCloseMenus();
+                        onOpenHostModal();
+                      }}
+                      className="w-full px-3 py-3 rounded-xl text-left text-[17px] leading-6 text-[#222] hover:bg-slate-50 transition-colors cursor-pointer"
                     >
-                      <span className="inline-flex items-center gap-2">
-                        <LayoutDashboard size={14} className="text-slate-600" />
-                        <span>Host Dashboard</span>
-                      </span>
-                    </Link>
+                      Find a co-host
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCloseMenus();
+                        onOpenHelpModal();
+                      }}
+                      className="w-full px-3 py-3 rounded-xl text-left text-[17px] leading-6 text-[#222] hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      Gift cards
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onCloseMenus();
-                      onOpenAdminModal();
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer mt-1"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Shield size={14} />
-                      <span>Admin Panel</span>
-                    </span>
-                    <span className="text-[10px] font-medium text-white/80">
-                      Logo & Site
-                    </span>
-                  </button>
-                </div>
+                  <div className="border-t border-[#dedede] my-3.5" />
 
-                {/* Currency Switcher */}
-                <div className="px-3.5 py-2.5 border-t border-slate-100">
-                  <p className="text-[11px] font-semibold text-slate-400 mb-1.5">
-                    Display currency
-                  </p>
-                  <div className="grid grid-cols-4 gap-1 bg-slate-100 p-1 rounded-xl">
-                    {(['USD', 'MYR', 'EUR', 'BDT'] as CurrencyCode[]).map((code) => (
-                      <button
-                        key={code}
-                        type="button"
-                        onClick={() => onChangeCurrency(code)}
-                        className={`py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
-                          currency === code
-                            ? 'bg-white text-[#C72B62] shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        {code}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="p-1.5 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onCloseMenus();
-                      onOpenHelpModal();
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
-                  >
-                    <HelpCircle size={14} className="text-[#C72B62]" />
-                    <span>Help Center & Guest Protection</span>
-                  </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                  {isAuthenticated ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onCloseMenus();
+                        setIsCurrencyOpen(false);
+                        onLogout();
+                      }}
+                      className="w-full px-3 py-3 rounded-xl text-left text-[17px] leading-6 text-[#222] hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-3">
+                        <LogOut size={21} strokeWidth={1.8} />
+                        <span>Log out</span>
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onCloseMenus();
+                        setIsCurrencyOpen(false);
+                        onOpenAuthModal();
+                      }}
+                      className="w-full px-3 py-3 rounded-xl text-left text-[17px] leading-6 font-medium text-[#222] hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      Log in or sign up
+                    </button>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </header>
 
