@@ -640,7 +640,7 @@ export async function activateHostProfileInDatabase(profile: GuestProfile): Prom
     bio: typeof row.bio === 'string' ? row.bio : '',
     avatarUrl: typeof row.avatar_url === 'string' ? row.avatar_url : '',
     role: row.role === 'admin' ? 'admin' : 'host',
-    status: String(row.status),
+    status: 'active',
     verified: Boolean(row.verified),
     identity_status: String(row.identity_status || 'unverified') as GuestProfile['identity_status'],
   };
