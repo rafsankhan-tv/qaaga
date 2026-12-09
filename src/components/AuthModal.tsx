@@ -236,8 +236,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setStep('success');
         onShowToast({ message: 'Admin session verified via Supabase Auth.' });
         setTimeout(() => {
-          onClose();
-          onOpenAdminModal?.();
+          if (onOpenAdminModal) {
+            onOpenAdminModal();
+          } else {
+            onClose();
+          }
         }, 900);
         return;
       }

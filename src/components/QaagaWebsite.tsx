@@ -254,6 +254,22 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   const [explorerOnlyFavorites, setExplorerOnlyFavorites] = useState<boolean>(false);
   const [explorerSort, setExplorerSort] = useState<SortOption>('recommended');
 
+  const openAdminPanel = useCallback(() => {
+    setIsAuthModalOpen(false);
+    setIsProfileOpen(false);
+    setIsHostModalOpen(false);
+    setIsTripsOpen(false);
+    setIsMessagesOpen(false);
+    setIsHelpOpen(false);
+    setSelectedListing(null);
+    setExplorerCollection(null);
+    setIsNotifOpen(false);
+    setIsAccountOpen(false);
+    setActivePopover(null);
+    setIsAdminOpen(true);
+    navigateTo('/admin');
+  }, [navigateTo]);
+
   const hasBlockingModal = Boolean(selectedListing || isHostModalOpen || isMessagesOpen || isTripsOpen || isProfileOpen || isHelpOpen || isAdminOpen || isAuthModalOpen || explorerCollection);
   useEffect(() => {
     if (!hasBlockingModal || typeof document === 'undefined') return;
@@ -369,13 +385,60 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     const supabase = getSupabase();
     if (!supabase || !isSupabaseConfigured()) return;
 
-    const syncSessionProfile = async () => {
+    const syncSessionProfile = async (): Promise<GuestProfile | null> => {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-      if (!active) return;
+      if (!active) return null;
 
       if (!session?.user?.email) {
+        setProfile({
+          fullName: 'Guest User',
+          email: '',
+          city: 'Kuala Lumpur',
+          verified: false,
+          role: 'guest',
+        });
+        setBookings([]);
+        setThreads([]);
+        setNotifications([]);
+        return null;
+      }
+
+      const email = session.user.email.trim().toLowerCase();
+      const dbProfile = await getUserProfileFromDatabase(email);
+      if (!active) return null;
+      if (dbProfile) {
+        setProfile(dbProfile);
+        return dbProfile;
+      }
+
+      const fallbackProfile: GuestProfile = {
+        fullName:
+          (session.user.user_metadata?.full_name as string) ||
+          email.split('@')[0],
+        email,
+        city: 'Kuala Lumpur',
+        verified: Boolean(session.user.email_confirmed_at),
+        role: 'customer',
+      };
+      setProfile(fallbackProfile);
+      return fallbackProfile;
+    };
+
+    // Existing Admin sessions are routed to the Admin panel on direct visits to
+    // the home, login, register or profile routes. This also covers OAuth return.
+    void syncSessionProfile().then((loadedProfile) => {
+      if (
+        loadedProfile?.role === 'admin' &&
+        ['/','/login','/register','/profile'].includes(window.location.pathname)
+      ) {
+        openAdminPanel();
+      }
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!session?.user) {
         setProfile({
           fullName: 'Guest User',
           email: '',
@@ -389,48 +452,24 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         return;
       }
 
-      const email = session.user.email.trim().toLowerCase();
-      const dbProfile = await getUserProfileFromDatabase(email);
-      if (!active) return;
-      if (dbProfile) {
-        setProfile(dbProfile);
-      } else {
-        setProfile({
-          fullName:
-            (session.user.user_metadata?.full_name as string) ||
-            email.split('@')[0],
-          email,
-          city: 'Kuala Lumpur',
-          verified: Boolean(session.user.email_confirmed_at),
-          role: 'customer',
+      // Defer Supabase reads until after the auth callback has released its lock.
+      window.setTimeout(() => {
+        void syncSessionProfile().then((loadedProfile) => {
+          if (
+            loadedProfile?.role === 'admin' &&
+            (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')
+          ) {
+            openAdminPanel();
+          }
         });
-      }
-    };
-
-    syncSessionProfile();
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session?.user) {
-        setProfile({
-          fullName: 'Guest User',
-          email: '',
-          city: 'Kuala Lumpur',
-          verified: false,
-          role: 'guest',
-        });
-        setBookings([]);
-        setThreads([]);
-        setNotifications([]);
-      } else {
-        syncSessionProfile();
-      }
+      }, 0);
     });
 
     return () => {
       active = false;
       authListener?.subscription?.unsubscribe();
     };
-  }, []);
+  }, [openAdminPanel]);
 
   const loadListingsFromSupabase = useCallback(async () => {
     setIsLoadingListings(true);
@@ -2674,10 +2713,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           onUpdateProfile={(updated) => {
             setProfile(updated);
           }}
-          onOpenAdminModal={() => {
-            setIsAdminOpen(true);
-            navigateTo('/admin');
-          }}
+          onOpenAdminModal={openAdminPanel}
           onShowToast={showToast}
         />
       )}
