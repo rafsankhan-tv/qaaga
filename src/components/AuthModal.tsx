@@ -116,6 +116,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
 
       setLoading(false);
+      setOtpDigits(['', '', '', '', '', '', '', '']);
       setStep('otp');
       setResendCooldown(30);
 
@@ -447,7 +448,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   inputMode="numeric"
                   autoComplete={idx === 0 ? 'one-time-code' : 'off'}
                   pattern="[0-9]*"
-                  maxLength={1}
+                  maxLength={idx === 0 ? 8 : 1}
                   value={digit}
                   onChange={(e) => handleOtpChange(idx, e.target.value)}
                   onKeyDown={(e) => handleOtpKeyDown(idx, e)}
