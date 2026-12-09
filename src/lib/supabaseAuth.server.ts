@@ -178,11 +178,22 @@ export async function requireAuthenticatedUser(
     const adminClient = createServerAdminClient();
     const lookupClient = adminClient || userClient;
 
-    const { data: profile } = await lookupClient
+    const { data: profile, error: profileError } = await lookupClient
       .from('profiles')
-      .select('auth_user_id, email, full_name, role, status, verified')
+      .select('id, email, full_name, role, status, verified')
       .eq('email', email)
       .maybeSingle();
+
+    if (profileError) {
+      return {
+        ok: false,
+        ctx: undefined as unknown as AuthenticatedContext,
+        response: NextResponse.json(
+          { error: 'Unable to load your QAAGA account profile.', code: 'PROFILE_LOOKUP_FAILED' },
+          { status: 503 }
+        ),
+      };
+    }
 
     if (profile?.status === 'suspended') {
       return {
@@ -195,13 +206,13 @@ export async function requireAuthenticatedUser(
       };
     }
 
-    const dbRole = (profile?.role || 'customer') as 'customer' | 'guest' | 'host' | 'admin';
+    const dbRole = (profile?.role || 'guest') as 'customer' | 'guest' | 'host' | 'admin';
     const hasConfirmedEmail = Boolean(data.user.email_confirmed_at);
     const isLinkedActiveAdmin =
       hasConfirmedEmail &&
       dbRole === 'admin' &&
       profile?.status === 'active' &&
-      profile?.auth_user_id === data.user.id;
+      profile?.id === data.user.id;
 
     const effectiveRole: 'customer' | 'guest' | 'host' | 'admin' = isLinkedActiveAdmin
       ? 'admin'

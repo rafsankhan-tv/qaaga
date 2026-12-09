@@ -59,6 +59,7 @@ import {
   insertBookingToDatabase,
   insertListingToDatabase,
   insertReviewToDatabase,
+  activateHostProfileInDatabase,
   saveUserProfileToDatabase,
   sendMessageToDatabase,
   signOutFromSupabase,
@@ -1282,7 +1283,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   const handleCreateHostProfileFromModal = async (
     hostData: Partial<GuestProfile>
   ): Promise<GuestProfile> => {
-    const saved = await saveUserProfileToDatabase({
+    const saved = await activateHostProfileInDatabase({
       ...profile,
       ...hostData,
       email: profile.email,

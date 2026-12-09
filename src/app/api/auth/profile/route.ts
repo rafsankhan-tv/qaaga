@@ -40,7 +40,9 @@ export async function GET(req: NextRequest) {
     const isLinkedActiveAdmin =
       data.role === 'admin' &&
       data.status === 'active' &&
-      (requestedEmail === auth.ctx.email ? auth.ctx.isAdmin : Boolean(data.auth_user_id));
+      (requestedEmail === auth.ctx.email
+        ? auth.ctx.isAdmin && data.id === auth.ctx.user.id
+        : auth.ctx.isAdmin);
 
     return NextResponse.json({
       profile: {
@@ -78,7 +80,7 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    const { fullName, email, city, phone, bio, avatarUrl, emergencyContact, role } = validated.data;
+    const { fullName, email, city, phone, bio, avatarUrl, emergencyContact } = validated.data;
     const targetEmail = email.toLowerCase();
 
     if (targetEmail !== auth.ctx.email && !auth.ctx.isAdmin) {
@@ -88,30 +90,37 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    // Admin role is never assignable from self-service updates or email alone
-    const requestedSafeRole = role === 'host' ? 'host' : role === 'guest' ? 'guest' : 'customer';
-    const safeRole =
-      auth.ctx.isAdmin && auth.ctx.email === targetEmail ? 'admin' : requestedSafeRole;
-
     const db = auth.ctx.adminClient || auth.ctx.client;
-    const upsertPayload: Record<string, unknown> = {
-      full_name: fullName,
-      email: targetEmail,
-      city,
-      phone: phone || null,
-      bio: bio || null,
-      avatar_url: avatarUrl || null,
-      emergency_contact: emergencyContact || null,
-      role: safeRole,
-      updated_at: new Date().toISOString(),
-    };
-    if (targetEmail === auth.ctx.email) {
-      upsertPayload.auth_user_id = auth.ctx.user.id;
+    const { data: existingProfile, error: lookupError } = await db
+      .from('profiles')
+      .select('id, email, role, status')
+      .eq('email', targetEmail)
+      .maybeSingle();
+
+    if (lookupError) {
+      return NextResponse.json({ error: lookupError.message }, { status: 500 });
+    }
+    if (!existingProfile) {
+      return NextResponse.json(
+        { error: 'Your QAAGA account profile was not found. Please verify your email again.' },
+        { status: 404 }
+      );
     }
 
+    // Do not upsert or change role/status/identity flags here. New accounts are
+    // created by OTP verification; host elevation uses its guarded RPC.
     const { data, error } = await db
       .from('profiles')
-      .upsert(upsertPayload, { onConflict: 'email' })
+      .update({
+        full_name: fullName,
+        city,
+        phone: phone || null,
+        bio: bio || null,
+        avatar_url: avatarUrl || null,
+        emergency_contact: emergencyContact || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('email', targetEmail)
       .select('*')
       .single();
 

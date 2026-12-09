@@ -602,6 +602,50 @@ export async function saveUserProfileToDatabase(profile: GuestProfile): Promise<
   return payload.profile as GuestProfile;
 }
 
+export async function activateHostProfileInDatabase(profile: GuestProfile): Promise<GuestProfile> {
+  const supabase = getSupabase();
+  if (!supabase || !isSupabaseConfigured()) {
+    throw new Error('Supabase is not configured. Please sign in again and retry.');
+  }
+
+  const { data, error } = await supabase.rpc('activate_my_host_profile', {
+    p_full_name: profile.fullName.trim(),
+    p_city: profile.city?.trim() || 'Kuala Lumpur',
+    p_phone: profile.phone?.trim() || null,
+    p_bio: profile.bio?.trim() || null,
+    p_avatar_url: profile.avatarUrl?.trim() || null,
+  });
+
+  if (error) {
+    throw new Error(error.message || 'QAAGA could not activate the host profile.');
+  }
+  if (!data || typeof data !== 'object') {
+    throw new Error('QAAGA did not return an activated host profile.');
+  }
+
+  const row = data as Record<string, unknown>;
+  if (row.status !== 'active' || !['host', 'admin'].includes(String(row.role))) {
+    throw new Error('The host profile was not activated. Please contact QAAGA support.');
+  }
+
+  invalidateServiceCache(`profile:${profile.email.trim().toLowerCase()}`);
+  invalidateServiceCache('users:all');
+
+  return {
+    ...profile,
+    fullName: String(row.full_name || profile.fullName),
+    email: String(row.email || profile.email),
+    city: String(row.city || profile.city || 'Kuala Lumpur'),
+    phone: typeof row.phone === 'string' ? row.phone : undefined,
+    bio: typeof row.bio === 'string' ? row.bio : '',
+    avatarUrl: typeof row.avatar_url === 'string' ? row.avatar_url : '',
+    role: row.role === 'admin' ? 'admin' : 'host',
+    status: String(row.status),
+    verified: Boolean(row.verified),
+    identity_status: String(row.identity_status || 'unverified') as GuestProfile['identity_status'],
+  };
+}
+
 export async function fetchUsersWithStatus(): Promise<ServiceResult<GuestProfile[]>> {
   return dedupFetch('users:all', async () => {
     const supabase = getSupabase();

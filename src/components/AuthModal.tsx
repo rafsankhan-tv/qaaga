@@ -17,7 +17,7 @@ import {
   getSupabase,
   isSupabaseConfigured,
 } from '@/lib/supabaseClient';
-import { saveUserProfileToDatabase } from '@/lib/supabaseService';
+import { activateHostProfileInDatabase, saveUserProfileToDatabase } from '@/lib/supabaseService';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -65,7 +65,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setStep('input');
-      setOtpDigits(['', '', '', '', '', '']);
+      setOtpDigits(['', '', '', '', '', '', '', '']);
       setErrorMessage('');
     }
   }, [isOpen]);
@@ -204,11 +204,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
 
       const supabase = getSupabase();
-      if (supabase && data.session?.access_token && data.session?.refresh_token) {
-        await supabase.auth.setSession({
-          access_token: data.session.access_token,
-          refresh_token: data.session.refresh_token,
-        });
+      if (!supabase) {
+        throw new Error('QAAGA could not initialize the secure sign-in session. Please refresh and try again.');
+      }
+
+      const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      });
+
+      if (sessionError || !sessionData.session) {
+        throw new Error(
+          sessionError?.message ||
+          'Your verification was accepted, but the login session could not be saved. Please request a new code and try again.'
+        );
       }
 
       const verifiedProfile: GuestProfile = data.profile || {
@@ -264,17 +273,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const cleanEmail = emailInput.trim().toLowerCase();
 
     try {
-      const savedProfile = await saveUserProfileToDatabase({
+      const profileDetails: GuestProfile = {
         fullName: fullNameInput.trim(),
         email: cleanEmail,
         city: cityInput.trim() || 'Kuala Lumpur',
         phone: phoneInput.trim() || undefined,
-        role: roleInput,
+        role: 'guest',
         bio: bioInput.trim() || undefined,
         avatarUrl: AVATAR_OPTIONS[avatarIndex],
+        // Email OTP verification is separate from identity/KYC verification.
         verified: false,
         status: 'active',
-      });
+      };
+
+      const savedProfile = roleInput === 'host'
+        ? await activateHostProfileInDatabase(profileDetails)
+        : await saveUserProfileToDatabase(profileDetails);
 
       onUpdateProfile(savedProfile);
       setLoading(false);

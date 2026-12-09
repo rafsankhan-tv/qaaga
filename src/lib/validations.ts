@@ -26,7 +26,7 @@ const optionalSafeAssetUrlSchema = z
 
 export const OtpSendSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address'),
-  role: z.enum(['customer', 'guest', 'host']).optional().default('customer'),
+  role: z.enum(['customer', 'guest', 'host']).optional().default('guest'),
   fullName: z.string().trim().max(80).optional(),
 });
 
@@ -37,7 +37,7 @@ export const OtpVerifySchema = z.object({
     .trim()
     .regex(/^\d{8}$/, 'Verification code must be exactly 8 digits'),
   fullName: z.string().trim().max(80).optional(),
-  role: z.enum(['customer', 'guest', 'host']).optional().default('customer'),
+  role: z.enum(['customer', 'guest', 'host']).optional().default('guest'),
 });
 
 export const ListingSchema = z.object({
