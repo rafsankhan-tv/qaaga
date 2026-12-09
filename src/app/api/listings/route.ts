@@ -44,6 +44,7 @@ function mapListingRow(row: Record<string, unknown>) {
     hostName: String(row.host_name || 'Host'),
     hostEmail: typeof row.host_email === 'string' ? row.host_email : undefined,
     hostYears: Number(row.host_years) || 1,
+    createdAt: typeof row.created_at === 'string' ? row.created_at : undefined,
     amenities: Array.isArray(row.amenities)
       ? row.amenities.filter((x): x is string => typeof x === 'string')
       : [],
@@ -84,7 +85,7 @@ export async function GET(req: NextRequest) {
   if (includeAll || hostEmail) {
     const auth = await requireAuthenticatedUser(req);
     if (auth.ok) {
-      client = auth.ctx.adminClient || auth.ctx.client;
+      client = auth.ctx.client;
       canViewPrivateProperties =
         auth.ctx.isAdmin || Boolean(hostEmail && hostEmail === auth.ctx.email);
     } else if (includeAll) {
@@ -203,7 +204,7 @@ export async function POST(req: NextRequest) {
       (validPropertyTypes.has(listing.subType) ? listing.subType : 'Apartment');
 
     const dailyPrice = listing.priceDaily ?? Math.max(1, Math.round(listing.twoNightPriceUsd / 2));
-    const db = auth.ctx.adminClient || auth.ctx.client;
+    const db = auth.ctx.client;
     const baseInsert = {
       id: listing.id,
       host_email: ownerEmail,
@@ -227,7 +228,7 @@ export async function POST(req: NextRequest) {
       reviews_count: listing.reviewsCount,
       guest_favorite: listing.guestFavorite,
       in_popular_kl: true,
-      status: listing.status || 'active',
+      status: auth.ctx.isAdmin ? listing.status || 'active' : 'pending_approval',
       image: listing.image,
       gallery: listing.gallery.length > 0 ? listing.gallery : [listing.image],
       amenities: listing.amenities,
@@ -300,7 +301,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     const { id, ...updates } = validated.data;
-    const db = auth.ctx.adminClient || auth.ctx.client;
+    const db = auth.ctx.client;
 
     const { data: existing, error: fetchError } = await db
       .from('properties')
@@ -324,8 +325,16 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    if (updates.status !== undefined && !auth.ctx.isAdmin) {
+      return NextResponse.json(
+        { error: 'Only an administrator can approve, reject, or change listing status.' },
+        { status: 403 }
+      );
+    }
+
     const patchPayload: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (updates.title !== undefined) patchPayload.title = updates.title;
+    if (updates.hostName !== undefined && auth.ctx.isAdmin) patchPayload.host_name = updates.hostName;
     if (updates.description !== undefined) patchPayload.description = updates.description;
     if (updates.area !== undefined) patchPayload.area = updates.area;
     if (updates.city !== undefined) patchPayload.city = updates.city;
@@ -391,7 +400,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Missing listing id parameter.' }, { status: 400 });
   }
 
-  const db = auth.ctx.adminClient || auth.ctx.client;
+  const db = auth.ctx.client;
   const { data: existing, error: fetchError } = await db
     .from('properties')
     .select('id, host_email')
@@ -415,10 +424,42 @@ export async function DELETE(req: NextRequest) {
     );
   }
 
+  // Keep reservation history intact: bookings reference properties with ON DELETE RESTRICT.
+  const { count: bookingCount, error: bookingCountError } = await db
+    .from('bookings')
+    .select('id', { count: 'exact', head: true })
+    .eq('property_id', id);
+
+  if (bookingCountError) {
+    return NextResponse.json(
+      { error: `Unable to check existing reservations: ${bookingCountError.message}` },
+      { status: 500 }
+    );
+  }
+
+  if ((bookingCount || 0) > 0) {
+    const { error: archiveError } = await db
+      .from('properties')
+      .update({ status: 'inactive', updated_at: new Date().toISOString() })
+      .eq('id', id);
+
+    if (archiveError) {
+      return NextResponse.json({ error: archiveError.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      id,
+      deleted: false,
+      archived: true,
+      message: 'This listing has existing bookings, so it was archived to preserve reservation history.',
+    });
+  }
+
   const { error: deleteError } = await db.from('properties').delete().eq('id', id);
   if (deleteError) {
     return NextResponse.json({ error: deleteError.message }, { status: 500 });
   }
 
-  return NextResponse.json({ success: true, id });
+  return NextResponse.json({ success: true, id, deleted: true, archived: false });
 }

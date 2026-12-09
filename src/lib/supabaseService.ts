@@ -229,7 +229,27 @@ export async function insertListingToDatabase(
   return payload.listing as QaagaListing;
 }
 
-export async function deleteListingFromDatabase(id: string): Promise<boolean> {
+export async function getAllPropertiesForAdmin(): Promise<PropertyRecord[]> {
+  const res = await authFetch('/api/listings?includeAll=true', {
+    method: 'GET',
+    cache: 'no-store',
+  });
+  const payload = await res.json().catch(() => ({}));
+
+  if (!res.ok || !Array.isArray(payload?.listings)) {
+    throw new Error(payload?.error || `Unable to load host listings (HTTP ${res.status})`);
+  }
+
+  return payload.listings as PropertyRecord[];
+}
+
+export interface DeleteListingResult {
+  deleted: boolean;
+  archived: boolean;
+  message?: string;
+}
+
+export async function deleteListingFromDatabaseDetailed(id: string): Promise<DeleteListingResult> {
   invalidateServiceCache('listings:');
   invalidateServiceCache('host_props:');
   invalidateServiceCache('admin:stats');
@@ -237,7 +257,26 @@ export async function deleteListingFromDatabase(id: string): Promise<boolean> {
   const res = await authFetch(`/api/listings?id=${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
-  return res.ok;
+  const payload = await res.json().catch(() => ({}));
+
+  if (!res.ok) {
+    throw new Error(payload?.error || `Failed to delete listing (HTTP ${res.status})`);
+  }
+
+  return {
+    deleted: Boolean(payload?.deleted),
+    archived: Boolean(payload?.archived),
+    message: typeof payload?.message === 'string' ? payload.message : undefined,
+  };
+}
+
+export async function deleteListingFromDatabase(id: string): Promise<boolean> {
+  try {
+    await deleteListingFromDatabaseDetailed(id);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /* ========================================================================= */

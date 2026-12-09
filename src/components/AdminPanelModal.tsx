@@ -46,8 +46,12 @@ import {
 } from '@/lib/supabaseClient';
 import {
   AdminPlatformStats,
+  PropertyRecord,
+  deleteListingFromDatabaseDetailed,
+  getAllPropertiesForAdmin,
   getAdminPlatformStats,
   getAllUsersFromDatabase,
+  insertListingToDatabase,
   updateUserRoleInDatabase,
   uploadBrandingAssetToSupabase,
   saveBrandingToSupabase,
@@ -67,6 +71,28 @@ interface AdminPanelProps {
   standalone?: boolean;
   onClose?: () => void;
 }
+
+type AdminListingEditDraft = {
+  title: string;
+  description: string;
+  area: string;
+  city: string;
+  hostName: string;
+  propertyType: string;
+  roomType: string;
+  category: 'stay' | 'experiences' | 'services';
+  twoNightPriceUsd: string;
+  priceDaily: string;
+  priceWeekly: string;
+  priceMonthly: string;
+  maxGuests: string;
+  bedrooms: string;
+  bathrooms: string;
+  beds: string;
+  image: string;
+  gallery: string;
+  amenities: string;
+};
 
 const SIZE_OPTIONS: { id: LogoSizePreset; label: string; hint: string }[] = [
   { id: 'sm', label: 'Small', hint: '36–40px' },
@@ -199,6 +225,17 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
   const [testResult, setTestResult] = useState<SupabaseTestResult | null>(null);
   const [isTesting, setIsTesting] = useState<boolean>(false);
 
+  const [adminListings, setAdminListings] = useState<PropertyRecord[]>([]);
+  const [loadingAdminListings, setLoadingAdminListings] = useState(false);
+  const [listingStatusFilter, setListingStatusFilter] = useState<
+    'all' | 'pending_approval' | 'active' | 'rejected' | 'inactive'
+  >('all');
+  const [listingSearch, setListingSearch] = useState('');
+  const [editingListingId, setEditingListingId] = useState<string | null>(null);
+  const [editingListingDraft, setEditingListingDraft] = useState<AdminListingEditDraft | null>(null);
+  const [savingListing, setSavingListing] = useState(false);
+  const [listingActionId, setListingActionId] = useState<string | null>(null);
+
   const [urlInput, setUrlInput] = useState<string>(branding.logoUrl || '');
   const [faviconUrlInput, setFaviconUrlInput] = useState<string>(
     branding.faviconUrl || ''
@@ -259,6 +296,209 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
     window.setTimeout(() => {
       setStatusBanner((prev) => (prev === msg ? null : prev));
     }, 3500);
+  };
+
+  const refreshAdminListings = async (showLoading = true) => {
+    if (showLoading) setLoadingAdminListings(true);
+    try {
+      const rows = await getAllPropertiesForAdmin();
+      setAdminListings(rows);
+      return rows;
+    } catch (err) {
+      flashBanner(err instanceof Error ? err.message : 'Unable to load host listings.');
+      throw err;
+    } finally {
+      if (showLoading) setLoadingAdminListings(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab !== 'listings') return;
+    let active = true;
+    setLoadingAdminListings(true);
+
+    getAllPropertiesForAdmin()
+      .then((rows) => {
+        if (active) setAdminListings(rows);
+      })
+      .catch((err) => {
+        if (active) {
+          flashBanner(err instanceof Error ? err.message : 'Unable to load host listings.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingAdminListings(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
+
+  const isHostSubmittedListing = (item: PropertyRecord) =>
+    item.id.startsWith('host-') ||
+    (!item.id.startsWith('sample-') &&
+      Boolean(item.hostEmail) &&
+      item.hostEmail?.toLowerCase() !== 'sample-host@qaaga.com');
+
+  const hostSubmittedListings = adminListings
+    .filter(isHostSubmittedListing)
+    .filter((item) => listingStatusFilter === 'all' || item.status === listingStatusFilter)
+    .filter((item) => {
+      const query = listingSearch.trim().toLowerCase();
+      if (!query) return true;
+      return [item.title, item.hostName, item.hostEmail || '', item.area, item.city]
+        .some((value) => value.toLowerCase().includes(query));
+    });
+
+  const beginEditAdminListing = (item: PropertyRecord) => {
+    setEditingListingId(item.id);
+    setEditingListingDraft({
+      title: item.title || '',
+      description: item.description || '',
+      area: item.area || '',
+      city: item.city || '',
+      hostName: item.hostName || '',
+      propertyType: item.propertyType || item.subType || 'Apartment',
+      roomType: item.roomType || 'Entire place',
+      category: item.category || 'stay',
+      twoNightPriceUsd: String(item.twoNightPriceUsd || 0),
+      priceDaily: String(item.priceDaily ?? Math.max(1, Math.round(item.twoNightPriceUsd / 2))),
+      priceWeekly: item.priceWeekly == null ? '' : String(item.priceWeekly),
+      priceMonthly: item.priceMonthly == null ? '' : String(item.priceMonthly),
+      maxGuests: String(item.maxGuests || 1),
+      bedrooms: item.bedrooms || '1 bedroom',
+      bathrooms: String(item.bathrooms || 1),
+      beds: String(item.beds || 1),
+      image: item.image || '',
+      gallery: (item.gallery || []).join('\n'),
+      amenities: (item.amenities || []).join(', '),
+    });
+  };
+
+  const handleSaveAdminListing = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingListingId || !editingListingDraft) return;
+
+    const current = adminListings.find((item) => item.id === editingListingId);
+    if (!current) {
+      setEditingListingId(null);
+      setEditingListingDraft(null);
+      return;
+    }
+
+    const draft = editingListingDraft;
+    const price = Number(draft.twoNightPriceUsd);
+    const daily = Number(draft.priceDaily);
+    const maxGuests = Number(draft.maxGuests);
+    const bathrooms = Number(draft.bathrooms);
+    const beds = Number(draft.beds);
+
+    if (
+      draft.title.trim().length < 3 ||
+      draft.area.trim().length < 2 ||
+      draft.city.trim().length < 2 ||
+      !draft.image.trim() ||
+      !Number.isFinite(price) || price <= 0 ||
+      !Number.isFinite(daily) || daily <= 0 ||
+      !Number.isFinite(maxGuests) || maxGuests < 1 ||
+      !Number.isFinite(bathrooms) || bathrooms < 1 ||
+      !Number.isFinite(beds) || beds < 1
+    ) {
+      flashBanner('Check the listing title, location, image URL and pricing/details before saving.');
+      return;
+    }
+
+    setSavingListing(true);
+    try {
+      const updated = await insertListingToDatabase({
+        ...current,
+        title: draft.title.trim(),
+        description: draft.description.trim(),
+        area: draft.area.trim(),
+        city: draft.city.trim(),
+        hostName: draft.hostName.trim() || current.hostName,
+        propertyType: draft.propertyType,
+        subType: draft.propertyType,
+        roomType: draft.roomType,
+        category: draft.category,
+        twoNightPriceUsd: price,
+        priceDaily: daily,
+        priceWeekly: draft.priceWeekly.trim() ? Number(draft.priceWeekly) : undefined,
+        priceMonthly: draft.priceMonthly.trim() ? Number(draft.priceMonthly) : undefined,
+        maxGuests,
+        bedrooms: draft.bedrooms.trim() || '1 bedroom',
+        bathrooms,
+        beds,
+        image: draft.image.trim(),
+        gallery: draft.gallery
+          .split('\n')
+          .map((value) => value.trim())
+          .filter(Boolean),
+        amenities: draft.amenities
+          .split(',')
+          .map((value) => value.trim())
+          .filter(Boolean),
+      }, true);
+
+      setAdminListings((prev) =>
+        prev.map((item) => item.id === editingListingId ? { ...item, ...updated } : item)
+      );
+      setEditingListingId(null);
+      setEditingListingDraft(null);
+      flashBanner('Host listing updated successfully.');
+    } catch (err) {
+      flashBanner(err instanceof Error ? err.message : 'Unable to update this listing.');
+    } finally {
+      setSavingListing(false);
+    }
+  };
+
+  const handleSetAdminListingStatus = async (
+    item: PropertyRecord,
+    status: 'active' | 'rejected'
+  ) => {
+    if (listingActionId) return;
+    setListingActionId(item.id);
+    try {
+      const updated = await insertListingToDatabase({ ...item, status }, true);
+      setAdminListings((prev) =>
+        prev.map((row) => row.id === item.id ? { ...row, ...updated, status } : row)
+      );
+      flashBanner(status === 'active'
+        ? `Approved "${item.title}" and published it to the marketplace.`
+        : `Rejected "${item.title}". It is no longer visible in the marketplace.`);
+    } catch (err) {
+      flashBanner(err instanceof Error ? err.message : 'Unable to update listing approval status.');
+    } finally {
+      setListingActionId(null);
+    }
+  };
+
+  const handleDeleteAdminListing = async (item: PropertyRecord) => {
+    if (listingActionId) return;
+    const confirmed = window.confirm(
+      `Delete "${item.title}"? If it has existing bookings, QAAGA will archive it instead to preserve reservation history.`
+    );
+    if (!confirmed) return;
+
+    setListingActionId(item.id);
+    try {
+      const result = await deleteListingFromDatabaseDetailed(item.id);
+      if (result.archived) {
+        setAdminListings((prev) =>
+          prev.map((row) => row.id === item.id ? { ...row, status: 'inactive' } : row)
+        );
+        flashBanner(result.message || 'Listing has bookings, so it was archived instead of deleted.');
+      } else {
+        setAdminListings((prev) => prev.filter((row) => row.id !== item.id));
+        flashBanner('Host listing permanently deleted.');
+      }
+    } catch (err) {
+      flashBanner(err instanceof Error ? err.message : 'Unable to delete this listing.');
+    } finally {
+      setListingActionId(null);
+    }
   };
 
   const handleTestSupabase = async () => {
@@ -1801,8 +2041,337 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
         {/* TAB 2: MANAGE LISTINGS                                          */}
         {/* =============================================================== */}
         {activeTab === 'listings' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
+          <div className="space-y-5">
+            <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-slate-100 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                      Host Listing Submissions ({hostSubmittedListings.length})
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Review host listings, edit their details, approve them for publication, reject or delete them.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void refreshAdminListings()}
+                    disabled={loadingAdminListings}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <RefreshCw size={14} className={loadingAdminListings ? 'animate-spin' : ''} />
+                    Refresh
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_190px] gap-2">
+                  <input
+                    type="search"
+                    value={listingSearch}
+                    onChange={(event) => setListingSearch(event.target.value)}
+                    placeholder="Search listing, host or location"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#C72B62] focus:ring-2 focus:ring-[#C72B62]/10"
+                  />
+                  <select
+                    value={listingStatusFilter}
+                    onChange={(event) => setListingStatusFilter(event.target.value as typeof listingStatusFilter)}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm bg-white outline-none focus:border-[#C72B62]"
+                    aria-label="Filter host listings by status"
+                  >
+                    <option value="all">All statuses</option>
+                    <option value="pending_approval">Pending approval</option>
+                    <option value="active">Approved / active</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="inactive">Inactive / archived</option>
+                  </select>
+                </div>
+                <div className="flex flex-wrap gap-2 text-[11px]">
+                  <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 font-semibold">
+                    Pending: {adminListings.filter((item) => isHostSubmittedListing(item) && item.status === 'pending_approval').length}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
+                    Approved: {adminListings.filter((item) => isHostSubmittedListing(item) && item.status === 'active').length}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-semibold">
+                    Rejected: {adminListings.filter((item) => isHostSubmittedListing(item) && item.status === 'rejected').length}
+                  </span>
+                </div>
+              </div>
+
+              {loadingAdminListings ? (
+                <div className="p-8 text-center text-sm text-slate-500">Loading host submissions…</div>
+              ) : hostSubmittedListings.length === 0 ? (
+                <div className="p-8 text-center">
+                  <p className="text-sm font-semibold text-slate-700">No host listings found</p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    New host submissions will appear here after they are saved to Supabase.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {hostSubmittedListings.map((item) => {
+                    const isBusy = listingActionId === item.id;
+                    const isEditing = editingListingId === item.id && editingListingDraft;
+
+                    return (
+                      <div key={item.id} className="p-3 sm:p-4 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                          <ListingImage
+                            src={item.image}
+                            alt={item.title}
+                            className="w-full sm:w-24 h-36 sm:h-20 rounded-xl object-cover shrink-0"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-sm font-bold text-slate-900 break-words">{item.title}</h4>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                item.status === 'pending_approval'
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : item.status === 'active'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : item.status === 'rejected'
+                                      ? 'bg-rose-50 text-rose-700'
+                                      : 'bg-slate-100 text-slate-600'
+                              }`}>
+                                {item.status === 'pending_approval'
+                                  ? 'Pending approval'
+                                  : item.status === 'active'
+                                    ? 'Approved'
+                                    : item.status === 'rejected'
+                                      ? 'Rejected'
+                                      : item.status || 'Inactive'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 mt-1">
+                              {item.area}, {item.city} · ${item.twoNightPriceUsd} / 2 nights
+                            </p>
+                            <p className="text-[11px] text-slate-500 mt-1 break-all">
+                              Host: {item.hostName} · {item.hostEmail || 'No host email'}
+                            </p>
+                            {item.createdAt && (
+                              <p className="text-[10px] text-slate-400 mt-1">
+                                Submitted {new Date(item.createdAt).toLocaleString()}
+                              </p>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => beginEditAdminListing(item)}
+                              disabled={Boolean(listingActionId) || savingListing}
+                              className="px-3 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold disabled:opacity-50"
+                            >
+                              <span className="inline-flex items-center gap-1"><Pencil size={13} /> Edit</span>
+                            </button>
+                            {item.status !== 'active' && (
+                              <button
+                                type="button"
+                                onClick={() => void handleSetAdminListingStatus(item, 'active')}
+                                disabled={isBusy || Boolean(listingActionId) || savingListing}
+                                className="px-3 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold disabled:opacity-50"
+                              >
+                                <span className="inline-flex items-center gap-1"><Check size={13} /> Approve</span>
+                              </button>
+                            )}
+                            {item.status !== 'rejected' && (
+                              <button
+                                type="button"
+                                onClick={() => void handleSetAdminListingStatus(item, 'rejected')}
+                                disabled={isBusy || Boolean(listingActionId) || savingListing}
+                                className="px-3 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold disabled:opacity-50"
+                              >
+                                Reject
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteAdminListing(item)}
+                              disabled={isBusy || Boolean(listingActionId) || savingListing}
+                              className="px-3 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold disabled:opacity-50"
+                            >
+                              <span className="inline-flex items-center gap-1"><Trash2 size={13} /> Delete</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {isEditing && editingListingDraft && (
+                          <form onSubmit={handleSaveAdminListing} className="rounded-2xl border border-[#C72B62]/20 bg-slate-50 p-3 sm:p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <h5 className="text-sm font-bold text-slate-900">Edit host listing</h5>
+                              <button
+                                type="button"
+                                onClick={() => { setEditingListingId(null); setEditingListingDraft(null); }}
+                                className="w-8 h-8 inline-flex items-center justify-center rounded-full hover:bg-white text-slate-500"
+                                aria-label="Close listing editor"
+                              >
+                                <X size={16} />
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <label className="text-xs font-semibold text-slate-600">
+                                Listing title
+                                <input required minLength={3} value={editingListingDraft.title} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, title: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Host display name
+                                <input value={editingListingDraft.hostName} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, hostName: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Area
+                                <input required minLength={2} value={editingListingDraft.area} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, area: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                City
+                                <input required minLength={2} value={editingListingDraft.city} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, city: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Property type
+                                <select value={editingListingDraft.propertyType} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, propertyType: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900">
+                                  {['Apartment', 'Studio', 'Private Room', 'Sky Condo', 'Villa', 'Suite', 'Penthouse'].map((value) => <option key={value} value={value}>{value}</option>)}
+                                </select>
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Category
+                                <select value={editingListingDraft.category} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, category: e.target.value as AdminListingEditDraft['category'] })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900">
+                                  <option value="stay">Stay</option>
+                                  <option value="experiences">Experiences</option>
+                                  <option value="services">Services</option>
+                                </select>
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Price / 2 nights (USD)
+                                <input required type="number" min="1" step="0.01" value={editingListingDraft.twoNightPriceUsd} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, twoNightPriceUsd: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Daily price (USD)
+                                <input required type="number" min="1" step="0.01" value={editingListingDraft.priceDaily} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, priceDaily: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Weekly price (USD)
+                                <input type="number" min="0" step="0.01" value={editingListingDraft.priceWeekly} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, priceWeekly: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Monthly price (USD)
+                                <input type="number" min="0" step="0.01" value={editingListingDraft.priceMonthly} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, priceMonthly: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Maximum guests
+                                <input required type="number" min="1" max="30" value={editingListingDraft.maxGuests} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, maxGuests: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Bedrooms
+                                <input required value={editingListingDraft.bedrooms} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, bedrooms: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Bathrooms
+                                <input required type="number" min="1" max="20" value={editingListingDraft.bathrooms} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, bathrooms: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600">
+                                Beds
+                                <input required type="number" min="1" max="30" value={editingListingDraft.beds} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, beds: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                              <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
+                                Cover image URL
+                                <input required type="url" value={editingListingDraft.image} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, image: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                              </label>
+                            </div>
+                            <label className="block text-xs font-semibold text-slate-600">
+                              Description
+                              <textarea rows={3} value={editingListingDraft.description} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, description: e.target.value })} className="mt-1 w-full p-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                            </label>
+                            <label className="block text-xs font-semibold text-slate-600">
+                              Gallery image URLs (one per line)
+                              <textarea rows={2} value={editingListingDraft.gallery} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, gallery: e.target.value })} className="mt-1 w-full p-3 rounded-lg border border-slate-200 bg-white text-xs font-normal text-slate-900" />
+                            </label>
+                            <label className="block text-xs font-semibold text-slate-600">
+                              Amenities (comma separated)
+                              <input value={editingListingDraft.amenities} onChange={(e) => setEditingListingDraft({ ...editingListingDraft, amenities: e.target.value })} className="mt-1 w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-normal text-slate-900" />
+                            </label>
+                            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+                              <button type="button" onClick={() => { setEditingListingId(null); setEditingListingDraft(null); }} className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-white">
+                                Cancel
+                              </button>
+                              <button type="submit" disabled={savingListing} className="px-4 py-2.5 rounded-xl bg-[#C72B62] text-white text-sm font-semibold hover:bg-[#ad2253] disabled:opacity-50">
+                                {savingListing ? 'Saving…' : 'Save changes'}
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Active Marketplace Listings ({allListings.length})
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {customListings.length} custom host listings ·{' '}
+                    {allListings.length - customListings.length} verified KL catalog listings
+                  </p>
+                </div>
+                {onOpenHostModal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose?.();
+                      onOpenHostModal();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#C72B62] hover:bg-[#ad2253] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    + Add New Listing
+                  </button>
+                )}
+              </div>
+
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden max-h-96 overflow-y-auto">
+                {allListings.map((item) => {
+                  const isCustom = customListings.some((c) => c.id === item.id);
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <ListingImage
+                          src={item.image}
+                          alt={item.title}
+                          className="w-12 h-10 rounded-xl object-cover shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">
+                            {item.title}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {item.area} · {item.category} · ${item.twoNightPriceUsd} / 2 nights
+                          </p>
+                        </div>
+                      </div>
+
+                      {isCustom && onDeleteCustomListing ? (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteCustomListing(item.id)}
+                          className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 font-medium shrink-0">
+                          Core catalog
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        )}
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
                   Active Marketplace Listings ({allListings.length})
