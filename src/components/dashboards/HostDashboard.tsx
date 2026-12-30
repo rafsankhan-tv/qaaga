@@ -449,7 +449,7 @@ export default function HostDashboard({
           ? uploaded.map((item) => item.url)
           : [...prev, ...uploaded.map((item) => item.url).filter((url) => !prev.includes(url))]
         ).slice(0, 10));
-        if (replacingDefault || !mainPhoto) setMainPhoto(uploaded[0].url);
+        if (replacingDefault || galleryDetails.length === 0 || !mainPhoto) setMainPhoto(uploaded[0].url);
       }
       if (failed.length > 0) setModalError(`${uploaded.length} photo(s) uploaded; ${failed.length} failed. Please retry the failed photos.`);
     } finally {
