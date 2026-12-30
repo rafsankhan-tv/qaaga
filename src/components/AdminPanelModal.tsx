@@ -2349,7 +2349,7 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                             {item.title}
                           </p>
                           <p className="text-[11px] text-slate-500">
-                            {item.area} · {item.category} · ${item.priceDaily ?? item.twoNightPriceUsd / 2} / night
+                            {item.area} · {item.category} · ${item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2} / night
                           </p>
                         </div>
                       </div>
