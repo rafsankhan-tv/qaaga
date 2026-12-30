@@ -1063,8 +1063,8 @@ export const CollectionExplorerModal: React.FC<{
               item={item}
               isSaved={wishlistIds.includes(item.id)}
               isUserToggled={Boolean(userToggledHearts[item.id])}
-              formattedPrice={formatPrice(item.twoNightPriceUsd)}
-              activeNights={activeNights}
+              formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2)}
+              activeNights={1}
               vividSavedState={true}
               onOpen={(selected) => {
                 onClose();
