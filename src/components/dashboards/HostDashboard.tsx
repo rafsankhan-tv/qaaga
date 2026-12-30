@@ -29,6 +29,7 @@ import { DashboardSkeleton } from '@/components/Skeletons';
 import {
   DEFAULT_BRANDING,
   GuestProfile,
+  ListingGalleryPhoto,
   QaagaListing,
   SiteBranding,
 } from '@/data/listings';
@@ -52,6 +53,14 @@ import {
 
 interface HostDashboardProps {
   branding?: SiteBranding;
+}
+
+const DEFAULT_LISTING_PHOTO = '/assets/kl-ui/kl-1.jpg';
+
+function suggestedPhotoTitle(fileName: string, index: number): string {
+  const base = fileName.replace(/\\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  if (!base || /^image\s*\d*$/i.test(base)) return `Photo ${index}`;
+  return base.replace(/\b\w/g, (char) => char.toUpperCase()).slice(0, 60);
 }
 
 const COMMON_FACILITIES = [
@@ -121,8 +130,11 @@ export default function HostDashboard({
   const [maxGuests, setMaxGuests] = useState(2);
   const [bedrooms, setBedrooms] = useState('1 bedroom');
   const [bathrooms, setBathrooms] = useState(1);
-  const [mainPhoto, setMainPhoto] = useState('/assets/kl-ui/kl-1.jpg');
-  const [gallery, setGallery] = useState<string[]>(['/assets/kl-ui/kl-1.jpg']);
+  const [mainPhoto, setMainPhoto] = useState(DEFAULT_LISTING_PHOTO);
+  const [gallery, setGallery] = useState<string[]>([DEFAULT_LISTING_PHOTO]);
+  const [galleryDetails, setGalleryDetails] = useState<ListingGalleryPhoto[]>([
+    { url: DEFAULT_LISTING_PHOTO, title: 'Cover Photo' },
+  ]);
   const [facilities, setFacilities] = useState<Record<string, boolean>>({
     wifi: true,
     ac: true,
@@ -403,20 +415,43 @@ export default function HostDashboard({
     setDeleteConfirmId(null);
   };
 
-  // Upload Photo to Supabase Storage
+  // Upload up to ten listing photos in one selection.
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setModalError(null);
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const replacingDefault = galleryDetails.length === 1 && galleryDetails[0].url === DEFAULT_LISTING_PHOTO;
+    const available = replacingDefault ? 10 : Math.max(0, 10 - galleryDetails.length);
+    if (available <= 0) {
+      setModalError('A listing can contain up to 10 photos. Remove a photo before adding more.');
+      return;
+    }
+    const selectedFiles = files.slice(0, available);
+    setModalError(files.length > available ? 'Only the first available photos were selected; the maximum is 10.' : null);
     setIsUploadingPhoto(true);
+
     try {
-      const res = await uploadFileToSupabaseStorage(file, 'qaaga-listings');
-      if (res.error || !res.url) {
-        setModalError(res.error || 'Photo upload to Supabase Storage failed.');
-        return;
+      const results = await Promise.allSettled(selectedFiles.map(async (file, index) => {
+        const res = await uploadFileToSupabaseStorage(file, 'qaaga-listings');
+        if (res.error || !res.url) throw new Error(`${file.name}: ${res.error || 'Upload failed'}`);
+        return { url: res.url, title: suggestedPhotoTitle(file.name, (replacingDefault ? 0 : galleryDetails.length) + index + 1) };
+      }));
+      const uploaded = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      const failed = results.filter((result) => result.status === 'rejected');
+
+      if (uploaded.length > 0) {
+        setGalleryDetails((prev) => (replacingDefault
+          ? uploaded
+          : [...prev, ...uploaded.filter((item) => !prev.some((photo) => photo.url === item.url))]
+        ).slice(0, 10));
+        setGallery((prev) => (replacingDefault
+          ? uploaded.map((item) => item.url)
+          : [...prev, ...uploaded.map((item) => item.url).filter((url) => !prev.includes(url))]
+        ).slice(0, 10));
+        if (replacingDefault || !mainPhoto) setMainPhoto(uploaded[0].url);
       }
-      setMainPhoto(res.url);
-      setGallery((prev) => [res.url, ...prev.filter((p) => p !== res.url)]);
+      if (failed.length > 0) setModalError(`${uploaded.length} photo(s) uploaded; ${failed.length} failed. Please retry the failed photos.`);
     } finally {
       setIsUploadingPhoto(false);
     }
@@ -465,12 +500,13 @@ export default function HostDashboard({
       priceMonthly: pMonthly,
       bathrooms,
       facilities,
-      status: 'active',
+      status: editingPropertyId ? undefined : 'active',
       rating: '5.0',
       reviewsCount: 0,
       guestFavorite: true,
       image: mainPhoto,
-      gallery,
+      gallery: gallery.slice(0, 10),
+      galleryDetails: galleryDetails.slice(0, 10),
       maxGuests,
       bedrooms,
       hostName: hostProfile.fullName,
@@ -499,6 +535,9 @@ export default function HostDashboard({
       setEditingPropertyId(null);
       setTitle('');
       setDescription('');
+      setMainPhoto(DEFAULT_LISTING_PHOTO);
+      setGallery([DEFAULT_LISTING_PHOTO]);
+      setGalleryDetails([{ url: DEFAULT_LISTING_PHOTO, title: 'Cover Photo' }]);
     } catch (err) {
       setModalError(
         err instanceof Error ? err.message : 'Failed to save property in Supabase.'
@@ -526,7 +565,11 @@ export default function HostDashboard({
     setBedrooms(prop.bedrooms || '1 bedroom');
     setBathrooms((prop as unknown as { bathrooms?: number }).bathrooms || 1);
     setMainPhoto(prop.image);
-    setGallery(prop.gallery || [prop.image]);
+    const savedGallery = (prop.gallery || [prop.image]).slice(0, 10);
+    setGallery(savedGallery);
+    setGalleryDetails(prop.galleryDetails?.length
+      ? prop.galleryDetails.slice(0, 10)
+      : savedGallery.map((url, index) => ({ url, title: index === 0 ? 'Cover Photo' : `Photo ${index + 1}` })));
     if (prop.facilities && typeof prop.facilities === 'object') {
       setFacilities(prop.facilities);
     }
@@ -1449,6 +1492,9 @@ export default function HostDashboard({
                     setActiveTab('listings');
                     setModalError(null);
                     setEditingPropertyId(null);
+                    setMainPhoto(DEFAULT_LISTING_PHOTO);
+                    setGallery([DEFAULT_LISTING_PHOTO]);
+                    setGalleryDetails([{ url: DEFAULT_LISTING_PHOTO, title: 'Cover Photo' }]);
                     setIsAddModalOpen(true);
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 hover:border-slate-900 text-xs font-bold text-slate-800 cursor-pointer"
@@ -1500,34 +1546,74 @@ export default function HostDashboard({
                   <span>{modalError}</span>
                 </div>
               )}
-              {/* Photo Upload + Presets */}
-              <div className="space-y-2.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Listing Cover Photo <span className="text-rose-500">*</span>
-                </label>
-                <div className="flex items-center gap-4">
+              {/* Listing Photo Gallery */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      Listing Photos <span className="text-rose-500">*</span>
+                    </label>
+                    <p className="text-[11px] text-slate-500 mt-1">Upload up to 10 photos together. Add a title under each photo.</p>
+                  </div>
+                  <span className="text-xs font-semibold text-slate-500 tabular-nums">{galleryDetails.length}/10 photos</span>
+                </div>
+                <div className="flex items-center gap-3">
                   <div className="w-24 h-20 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden relative shrink-0">
-                    <img
-                      src={mainPhoto}
-                      alt="Property Preview"
-                      className="w-full h-full object-cover"
-                    />
+                    <img src={mainPhoto} alt="Cover photo preview" className="w-full h-full object-cover" />
+                    <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-bold text-white">COVER</span>
                   </div>
                   <div>
-                    <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+                    <label className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer ${isUploadingPhoto || galleryDetails.length >= 10 ? 'opacity-50 pointer-events-none' : ''}`}>
                       <ImagePlus size={15} />
-                      <span>{isUploadingPhoto ? 'Uploading...' : 'Upload Photo'}</span>
+                      <span>{isUploadingPhoto ? 'Uploading photos...' : 'Upload up to 10 photos'}</span>
                       <input
                         type="file"
                         accept="image/*"
+                        multiple
+                        disabled={isUploadingPhoto || galleryDetails.length >= 10}
                         className="hidden"
                         onChange={handlePhotoUpload}
                       />
                     </label>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Upload a photo or choose a studio preset below
-                    </p>
+                    <p className="text-[11px] text-slate-400 mt-1">JPEG, PNG or WebP · Up to 10 MB per photo</p>
                   </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {galleryDetails.map((photo, index) => (
+                    <div key={photo.url} className="flex gap-3 p-2.5 rounded-xl border border-slate-200 bg-white">
+                      <img src={photo.url} alt={photo.title} className="w-24 h-20 rounded-lg object-cover shrink-0" />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-slate-500 font-semibold">Photo {index + 1}</span>
+                          {mainPhoto === photo.url && <span className="text-[10px] text-[#C72B62] font-bold">Cover photo</span>}
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={60}
+                          value={photo.title}
+                          onChange={(event) => setGalleryDetails((prev) => prev.map((item) => item.url === photo.url ? { ...item, title: event.target.value } : item))}
+                          placeholder="Balcony, Washroom, Kitchen..."
+                          aria-label={`Photo ${index + 1} title`}
+                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[#C72B62]"
+                        />
+                        <div className="flex items-center gap-3">
+                          {mainPhoto !== photo.url && (
+                            <button type="button" onClick={() => setMainPhoto(photo.url)} className="text-[10px] font-semibold text-[#C72B62] hover:underline">Set as cover</button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = galleryDetails.filter((item) => item.url !== photo.url);
+                              setGalleryDetails(next);
+                              setGallery(next.map((item) => item.url));
+                              if (mainPhoto === photo.url) setMainPhoto(next[0]?.url || DEFAULT_LISTING_PHOTO);
+                            }}
+                            className="text-[10px] font-semibold text-rose-600 hover:underline"
+                          >Remove</button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
                 <div className="grid grid-cols-6 gap-2">
                   {[
@@ -1542,8 +1628,15 @@ export default function HostDashboard({
                       key={src}
                       type="button"
                       onClick={() => {
+                        const existing = galleryDetails.find((item) => item.url === src);
+                        if (!existing && galleryDetails.length >= 10) {
+                          setModalError('A listing can contain up to 10 photos.');
+                          return;
+                        }
+                        setModalError(null);
                         setMainPhoto(src);
-                        setGallery((prev) => [src, ...prev.filter((p) => p !== src)]);
+                        setGallery((prev) => [src, ...prev.filter((p) => p !== src)].slice(0, 10));
+                        setGalleryDetails((prev) => [{ url: src, title: existing?.title || 'Cover Photo' }, ...prev.filter((p) => p.url !== src)].slice(0, 10));
                       }}
                       className={`aspect-video rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
                         mainPhoto === src
