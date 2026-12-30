@@ -719,18 +719,16 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   /* ======================================================================= */
   const allListings = useMemo(() => dbListings, [dbListings]);
   const customListings = useMemo(() => {
+    const currentEmail = profile.email.trim().toLowerCase();
+    if (!currentEmail) return [];
+
     const byId = new Map<string, QaagaListing>();
-    hostListings.forEach((item) => byId.set(item.id, item));
-    dbListings
-      .filter(
-        (i) =>
-          i.id.startsWith('host-') ||
-          (profile.email &&
-            i.hostEmail?.toLowerCase() === profile.email.trim().toLowerCase())
-      )
-      .forEach((item) => {
-        if (!byId.has(item.id)) byId.set(item.id, item);
-      });
+    [...hostListings, ...dbListings].forEach((item) => {
+      const ownerEmail = (item.hostEmail || '').trim().toLowerCase();
+      if (ownerEmail === currentEmail && !byId.has(item.id)) {
+        byId.set(item.id, item);
+      }
+    });
     return Array.from(byId.values());
   }, [dbListings, hostListings, profile.email]);
 
