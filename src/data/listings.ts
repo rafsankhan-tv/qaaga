@@ -12,6 +12,8 @@ export interface ListingReview {
 export interface ListingGalleryPhoto {
   url: string;
   title: string;
+  type?: 'image' | 'video';
+  source?: 'upload' | 'youtube';
 }
 
 export interface QaagaListing {
