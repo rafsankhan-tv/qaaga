@@ -59,7 +59,11 @@ export const ListingSchema = z.object({
   reviewsCount: z.number().int().nonnegative().default(0),
   guestFavorite: z.boolean().default(false),
   image: safeAssetUrlSchema,
-  gallery: z.array(safeAssetUrlSchema).default([]),
+  gallery: z.array(safeAssetUrlSchema).max(10, 'A listing can have up to 10 photos').default([]),
+  galleryDetails: z.array(z.object({
+    url: safeAssetUrlSchema,
+    title: z.string().trim().min(1).max(60),
+  })).max(10, 'A listing can have up to 10 photo captions').optional().default([]),
   maxGuests: z.number().int().min(1).max(30).default(2),
   bedrooms: z.string().trim().min(1).max(40).default('1 bedroom'),
   bathrooms: z.number().int().min(1).max(20).optional().default(1),
