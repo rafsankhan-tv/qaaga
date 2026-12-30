@@ -68,11 +68,15 @@ export interface HostThread {
   hostEmail?: string;
   guestEmail?: string;
   unread: boolean;
+  lastMessage?: string;
+  updatedAt?: string;
   messages: {
     id: string;
     sender: 'host' | 'guest' | 'admin';
+    senderEmail?: string;
     text: string;
     time: string;
+    createdAt?: string;
   }[];
 }
 
