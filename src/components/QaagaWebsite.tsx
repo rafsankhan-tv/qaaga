@@ -2612,7 +2612,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           sortBy={explorerSort}
           onToggleGuestFavorites={() => setExplorerOnlyFavorites((p) => !p)}
           onChangeSort={setExplorerSort}
-          formatPrice={(usd) => formatPrice(usd)}
+          formatPrice={(usd) => formatPrice(usd, 1)}
           onOpenListing={handleOpenListing}
           onToggleWishlist={handleToggleWishlist}
           onClose={() => {
