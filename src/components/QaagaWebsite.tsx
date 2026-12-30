@@ -583,6 +583,64 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       }
     });
 
+    const currentEmail = profile.email.trim().toLowerCase();
+    const unsubThreads = subscribeToSupabaseTable('threads', (payload) => {
+      const row = payload.new as Record<string, unknown> | undefined;
+      if (!row || !currentEmail) return;
+      const hostEmail = String(row.host_email || '').toLowerCase();
+      const guestEmail = String(row.guest_email || '').toLowerCase();
+      if (hostEmail !== currentEmail && guestEmail !== currentEmail) return;
+
+      const incoming: HostThread = {
+        id: String(row.id),
+        propertyId: String(row.property_id || ''),
+        hostEmail: hostEmail || undefined,
+        guestEmail: guestEmail || undefined,
+        hostName: String(row.host_name || 'Host'),
+        listingTitle: String(row.listing_title || 'Listing'),
+        listingImage: String(row.listing_image || '/assets/kl-ui/kl-1.jpg'),
+        unread: Boolean(row.unread),
+        messages: [],
+      };
+      setThreads((prev) => {
+        const existing = prev.find((thread) => thread.id === incoming.id);
+        if (!existing) return [incoming, ...prev];
+        return prev.map((thread) =>
+          thread.id === incoming.id ? { ...thread, ...incoming, messages: thread.messages } : thread
+        );
+      });
+    });
+
+    const unsubMessages = subscribeToSupabaseTable('messages', (payload) => {
+      if (payload.eventType !== 'INSERT') return;
+      const row = payload.new as Record<string, unknown> | undefined;
+      if (!row || String(row.sender_email || '').toLowerCase() === currentEmail) return;
+
+      const threadId = String(row.thread_id || '');
+      if (!threadId) return;
+      setThreads((prev) =>
+        prev.map((thread) =>
+          thread.id === threadId
+            ? {
+                ...thread,
+                unread: true,
+                messages: thread.messages.some((message) => message.id === String(row.id))
+                  ? thread.messages
+                  : [
+                      ...thread.messages,
+                      {
+                        id: String(row.id),
+                        sender: row.sender === 'host' || row.sender === 'admin' ? row.sender : 'guest',
+                        text: String(row.text || ''),
+                        time: String(row.time || ''),
+                      },
+                    ],
+              }
+            : thread
+        )
+      );
+    });
+
     const unsubBookings = subscribeToSupabaseTable('bookings', (payload) => {
       if (payload.eventType === 'INSERT') {
         const b = payload.new as Record<string, any> | undefined;
@@ -624,6 +682,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       active = false;
       unsubProperties();
       unsubBookings();
+      unsubThreads();
+      unsubMessages();
     };
   }, [profile.email, profile.role]);
 
