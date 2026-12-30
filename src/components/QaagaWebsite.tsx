@@ -648,7 +648,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       if (isCurrentlyOpen) void markThreadReadInDatabase(threadId);
     });
 
-    const unsubBookings = subscribeToSupabaseTable('bookings, (payload) => {
+    const unsubBookings = subscribeToSupabaseTable('bookings', (payload) => {
       if (payload.eventType === 'INSERT') {
         const b = payload.new as Record<string, any> | undefined;
         if (b) {
