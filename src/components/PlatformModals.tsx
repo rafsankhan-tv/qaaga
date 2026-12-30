@@ -9,6 +9,7 @@ import {
   ImagePlus,
   Loader2,
   LogIn,
+  Mail,
   Send,
   ShieldCheck,
   Sparkles,
