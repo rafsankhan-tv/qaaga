@@ -1415,6 +1415,12 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   };
 
   const handleDeleteCustomListing = async (id: string) => {
+    const ownerEmail = profile.email.trim().toLowerCase();
+    const ownedListing = hostListings.find((item) => item.id === id && (item.hostEmail || '').trim().toLowerCase() === ownerEmail);
+    if (!ownerEmail || !ownedListing) {
+      showToast({ message: 'You can only remove listings owned by this account.' });
+      return;
+    }
     const ok = await deleteListingFromDatabase(id);
     if (!ok) {
       showToast({ message: 'Failed to delete listing from Supabase.' });
