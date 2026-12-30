@@ -48,6 +48,7 @@ import { smoothScrollTo } from './SmoothScrollProvider';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabaseClient';
 import {
   cancelBookingInDatabase,
+  createPropertyThreadInDatabase,
   deleteListingFromDatabase,
   FetchStatus,
   fetchBookingsWithStatus,
@@ -549,6 +550,9 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
             twoNightPriceUsd:
               Number(item.two_night_price_usd) ||
               (Number(item.price_daily) ? Number(item.price_daily) * 2 : 120),
+            oneNightPriceUsd:
+              Number(item.price_daily) ||
+              Math.max(1, Math.round((Number(item.two_night_price_usd) || 120) / 2)),
             rating: String(item.rating || '5.0'),
             reviewsCount: Number(item.reviews_count) || 0,
             guestFavorite: Boolean(item.guest_favorite ?? item.is_featured),
@@ -1239,7 +1243,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     }
   };
 
-  const handleMessageHostFromListing = (item: QaagaListing) => {
+  const handleMessageHostFromListing = async (item: QaagaListing) => {
     if (!profile.email) {
       showToast({ message: 'Please sign in to message the host.' });
       setIsAuthModalOpen(true);
@@ -1247,24 +1251,25 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       return;
     }
 
-    const existing = threads.find((t) => t.listingTitle === item.title);
-    if (existing) {
-      setActiveThreadId(existing.id);
-    } else {
-      const created: HostThread = {
-        id: `thread-${Date.now()}`,
-        hostName: item.hostName,
-        listingTitle: item.title,
-        listingImage: item.image,
-        unread: false,
-        messages: [],
-      };
-      setThreads((prev) => [created, ...prev]);
-      setActiveThreadId(created.id);
+    try {
+      // Resolve/create the conversation on the server using the listing ID.
+      // The database RPC supplies the real host email; the public listing feed
+      // intentionally does not expose private host contact details.
+      const existing = threads.find((thread) => thread.propertyId === item.id);
+      const conversation = existing || await createPropertyThreadInDatabase(item.id);
+      setThreads((prev) => [
+        conversation,
+        ...prev.filter((thread) => thread.id !== conversation.id),
+      ]);
+      setActiveThreadId(conversation.id);
+      setSelectedListing(null);
+      setIsMessagesOpen(true);
+      navigateTo('/messages');
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'Unable to start a conversation with this host.',
+      });
     }
-    setSelectedListing(null);
-    setIsMessagesOpen(true);
-    navigateTo('/messages');
   };
 
   const handleSendMessage = async (text: string) => {
@@ -1276,44 +1281,51 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     }
 
     const targetId = activeThreadId || threads[0]?.id;
-    if (!targetId) return;
-    const activeThread = threads.find((t) => t.id === targetId);
-    const matchingListing = allListings.find(
-      (l) => l.title === activeThread?.listingTitle
-    );
+    if (!targetId) {
+      showToast({ message: 'Open a host conversation before sending a message.' });
+      return;
+    }
+    const activeThread = threads.find((thread) => thread.id === targetId);
+    if (!activeThread) {
+      showToast({ message: 'Conversation not found. Open the listing and try again.' });
+      return;
+    }
 
+    const sender = activeThread.hostEmail?.toLowerCase() === profile.email.toLowerCase()
+      ? 'host'
+      : 'guest';
     const ok = await sendMessageToDatabase(targetId, {
-      sender: 'guest',
+      sender,
       text,
       time: 'Just now',
-      hostName: activeThread?.hostName,
-      hostEmail: matchingListing?.hostEmail,
-      listingTitle: activeThread?.listingTitle,
-      listingImage: activeThread?.listingImage,
+      hostName: activeThread.hostName,
+      hostEmail: activeThread.hostEmail,
+      listingTitle: activeThread.listingTitle,
+      listingImage: activeThread.listingImage,
     });
 
     if (!ok) {
-      showToast({ message: 'Failed to send message to Supabase. Please try again.' });
+      showToast({ message: 'Message could not be sent. Please check your connection and try again.' });
       return;
     }
 
     setThreads((prev) =>
-      prev.map((t) =>
-        t.id === targetId
+      prev.map((thread) =>
+        thread.id === targetId
           ? {
-              ...t,
-              unread: false,
+              ...thread,
+              unread: sender === 'guest',
               messages: [
-                ...t.messages,
+                ...thread.messages,
                 {
                   id: `msg-${Date.now()}`,
-                  sender: 'guest',
+                  sender,
                   text,
                   time: 'Just now',
                 },
               ],
             }
-          : t
+          : thread
       )
     );
   };
@@ -1670,8 +1682,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     priority={idx < 6}
                     isSaved={wishlistIds.includes(item.id)}
                     isUserToggled={Boolean(userToggledHearts[item.id])}
-                    formattedPrice={formatPrice(item.twoNightPriceUsd)}
-                    activeNights={activeNights}
+                    formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
+                    activeNights={1}
                     onOpen={handleOpenListing}
                     onToggleWishlist={handleToggleWishlist}
                   />
@@ -1774,8 +1786,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                           priority={idx < 5}
                           isSaved={wishlistIds.includes(item.id)}
                           isUserToggled={Boolean(userToggledHearts[item.id])}
-                          formattedPrice={formatPrice(item.twoNightPriceUsd)}
-                          activeNights={activeNights}
+                          formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
+                          activeNights={1}
                           carouselItem={true}
                           variant="recent"
                           onOpen={handleOpenListing}
@@ -1853,8 +1865,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                           item={item}
                           isSaved={true}
                           isUserToggled={Boolean(userToggledHearts[item.id])}
-                          formattedPrice={formatPrice(item.twoNightPriceUsd)}
-                          activeNights={activeNights}
+                          formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
+                          activeNights={1}
                           carouselItem={true}
                           variant="wishlist"
                           onOpen={handleOpenListing}
@@ -1944,8 +1956,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                           item={item}
                           isSaved={wishlistIds.includes(item.id)}
                           isUserToggled={Boolean(userToggledHearts[item.id])}
-                          formattedPrice={formatPrice(item.twoNightPriceUsd)}
-                          activeNights={activeNights}
+                          formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
+                          activeNights={1}
                           carouselItem={true}
                           variant="wishlist"
                           onOpen={handleOpenListing}
@@ -2038,8 +2050,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                           item={item}
                           isSaved={wishlistIds.includes(item.id)}
                           isUserToggled={Boolean(userToggledHearts[item.id])}
-                          formattedPrice={formatPrice(item.twoNightPriceUsd)}
-                          activeNights={activeNights}
+                          formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
+                          activeNights={1}
                           carouselItem={true}
                           variant="wishlist"
                           onOpen={handleOpenListing}
@@ -2157,8 +2169,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     priority={idx < 6}
                     isSaved={wishlistIds.includes(item.id)}
                     isUserToggled={Boolean(userToggledHearts[item.id])}
-                    formattedPrice={formatPrice(item.twoNightPriceUsd)}
-                    activeNights={activeNights}
+                    formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
+                    activeNights={1}
                     vividSavedState={true}
                     onOpen={handleOpenListing}
                     onToggleWishlist={handleToggleWishlist}
@@ -2595,7 +2607,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           items={explorerItems}
           wishlistIds={wishlistIds}
           userToggledHearts={userToggledHearts}
-          activeNights={activeNights}
+          activeNights={1}
           onlyGuestFavorites={explorerOnlyFavorites}
           sortBy={explorerSort}
           onToggleGuestFavorites={() => setExplorerOnlyFavorites((p) => !p)}
