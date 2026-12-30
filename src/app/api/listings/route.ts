@@ -43,6 +43,7 @@ function mapListingRow(row: Record<string, unknown>) {
     category: (row.category as QaagaListing['category']) || 'stay',
     twoNightPriceUsd:
       Number(row.two_night_price_usd) || priceDaily * 2,
+    oneNightPriceUsd: priceDaily,
     priceDaily,
     priceWeekly: Number(row.price_weekly) || priceDaily * 6,
     priceMonthly: Number(row.price_monthly) || priceDaily * 24,
