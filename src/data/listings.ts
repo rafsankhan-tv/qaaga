@@ -21,6 +21,7 @@ export interface QaagaListing {
   city: string;
   subType: string;
   twoNightPriceUsd: number;
+  oneNightPriceUsd?: number;
   rating: string;
   reviewsCount: number;
   guestFavorite: boolean;
@@ -61,10 +62,13 @@ export interface HostThread {
   hostName: string;
   listingTitle: string;
   listingImage: string;
+  propertyId?: string;
+  hostEmail?: string;
+  guestEmail?: string;
   unread: boolean;
   messages: {
     id: string;
-    sender: 'host' | 'guest';
+    sender: 'host' | 'guest' | 'admin';
     text: string;
     time: string;
   }[];
