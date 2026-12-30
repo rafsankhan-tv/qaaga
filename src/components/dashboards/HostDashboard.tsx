@@ -1590,13 +1590,18 @@ export default function HostDashboard({
                         <input
                           type="text"
                           maxLength={60}
-                          value={photo.title}
-                          onChange={(event) => {
+                          defaultValue={photo.title}
+                          onInput={(event) => {
+                            const nextTitle = event.currentTarget.value;
+                            setGalleryDetails((prev) => prev.map((item, itemIndex) => itemIndex === index ? { ...item, title: nextTitle } : item));
+                          }}
+                          onBlur={(event) => {
                             const nextTitle = event.currentTarget.value;
                             setGalleryDetails((prev) => prev.map((item, itemIndex) => itemIndex === index ? { ...item, title: nextTitle } : item));
                           }}
                           onPointerDown={(event) => event.stopPropagation()}
                           onClick={(event) => event.stopPropagation()}
+                          onKeyDown={(event) => event.stopPropagation()}
                           placeholder="Balcony, Washroom, Kitchen..."
                           aria-label={`Photo ${index + 1} title`}
                           autoComplete="off"
