@@ -305,6 +305,47 @@ export default function HostDashboard({
     };
   }, []);
 
+  // Keep the host's own property list synchronized when an admin approves or edits a listing.
+  useEffect(() => {
+    const email = hostProfile.email.trim().toLowerCase();
+    const supabase = getSupabase();
+    if (authState !== 'authenticated' || !email || !supabase) return;
+
+    let active = true;
+    const refreshProperties = async () => {
+      try {
+        const latest = await getPropertiesByHost(email);
+        if (active) setProperties(latest);
+      } catch (error) {
+        if (active) {
+          setActionError(error instanceof Error ? error.message : 'Unable to refresh your properties.');
+        }
+      }
+    };
+
+    const channel = supabase
+      .channel(`host-properties-${email}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'properties', filter: `host_email=eq.${email}` },
+        () => { void refreshProperties(); }
+      )
+      .subscribe();
+
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refreshProperties();
+    };
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      void supabase.removeChannel(channel);
+    };
+  }, [authState, hostProfile.email]);
+
   const handleActivateHostRole = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!hostProfile.email) return;
