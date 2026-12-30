@@ -121,6 +121,9 @@ function mapDbListingToModel(row: Record<string, unknown>): QaagaListing {
     twoNightPriceUsd:
       Number(row.two_night_price_usd) ||
       (Number(row.price_daily) ? Number(row.price_daily) * 2 : 120),
+    oneNightPriceUsd:
+      Number(row.price_daily) ||
+      Math.max(1, Math.round((Number(row.two_night_price_usd) || 120) / 2)),
     rating: String(row.rating ?? '5.0'),
     reviewsCount: Number(row.reviews_count) || 0,
     guestFavorite: Boolean(row.guest_favorite ?? row.is_featured),
@@ -458,6 +461,19 @@ export async function fetchThreadsWithStatus(): Promise<ServiceResult<HostThread
 export async function getThreadsFromDatabase(): Promise<HostThread[]> {
   const res = await fetchThreadsWithStatus();
   return res.data;
+}
+
+export async function createPropertyThreadInDatabase(propertyId: string): Promise<HostThread> {
+  const res = await authFetch('/api/messages', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'create-thread', propertyId }),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload?.thread) {
+    throw new Error(payload?.error || `Unable to start conversation (HTTP ${res.status})`);
+  }
+  invalidateServiceCache('threads:');
+  return payload.thread as HostThread;
 }
 
 export async function sendMessageToDatabase(
