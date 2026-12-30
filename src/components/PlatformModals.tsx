@@ -602,7 +602,7 @@ export const HostStudioModal: React.FC<{
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {galleryDetails.map((item, index) => (
-                    <div key={item.url} className="flex gap-3 p-2.5 rounded-xl border border-slate-200 bg-white">
+                    <div key={`${item.url}-${index}`} className="flex gap-3 p-2.5 rounded-xl border border-slate-200 bg-white">
                       <ListingImage src={item.url} alt={item.title} className="w-24 h-20 rounded-lg object-cover shrink-0" />
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
@@ -610,9 +610,15 @@ export const HostStudioModal: React.FC<{
                           {photo === item.url && <span className="text-[10px] text-[#C72B62] font-bold">Cover</span>}
                         </div>
                         <input type="text" maxLength={60} value={item.title}
-                          onChange={(event) => setGalleryDetails((prev) => prev.map((entry) => entry.url === item.url ? { ...entry, title: event.target.value } : entry))}
+                          onChange={(event) => {
+                            const nextTitle = event.currentTarget.value;
+                            setGalleryDetails((prev) => prev.map((entry, entryIndex) => entryIndex === index ? { ...entry, title: nextTitle } : entry));
+                          }}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => event.stopPropagation()}
                           placeholder="Balcony, Washroom, Kitchen..." aria-label={`Photo ${index + 1} title`}
-                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[#C72B62]" />
+                          autoComplete="off"
+                          className="relative z-10 pointer-events-auto select-text w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-[#C72B62]/20 focus:border-[#C72B62]" />
                         <div className="flex items-center gap-3">
                           {photo !== item.url && <button type="button" onClick={() => setPhoto(item.url)} className="text-[10px] font-semibold text-[#C72B62] hover:underline">Set as cover</button>}
                           <button type="button" onClick={() => { const next = galleryDetails.filter((entry) => entry.url !== item.url); setGalleryDetails(next); if (photo === item.url) setPhoto(next[0]?.url || DEFAULT_HOST_PHOTO); }} className="text-[10px] font-semibold text-rose-600 hover:underline">Remove</button>
