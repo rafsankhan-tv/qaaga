@@ -167,6 +167,16 @@ export const HostStudioModal: React.FC<{
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Read the visible input values only when the listing is submitted.
+    // This avoids rerendering the entire host modal on every typed character.
+    const form = e.currentTarget as HTMLFormElement;
+    const photoTitleInputs = Array.from(
+      form.querySelectorAll<HTMLInputElement>('[data-photo-title]')
+    );
+    const submittedGalleryDetails = galleryDetails.map((item, index) => ({
+      ...item,
+      title: photoTitleInputs[index]?.value ?? item.title,
+    }));
     const parsedPrice = Number(twoNightUsd);
     if (!title.trim() || title.trim().length < 3) {
       setUploadError('Enter a listing title (at least 3 characters).');
@@ -200,7 +210,7 @@ export const HostStudioModal: React.FC<{
         twoNightUsd: Math.round(parsedPrice * 100) / 100,
         photo,
         gallery: galleryDetails.map((item) => item.url).slice(0, 10),
-        galleryDetails: galleryDetails.slice(0, 10),
+        galleryDetails: submittedGalleryDetails.slice(0, 10),
         guestFav,
       });
       setTitle('');
@@ -609,21 +619,20 @@ export const HostStudioModal: React.FC<{
                           <span className="text-[10px] text-slate-500 font-semibold">Photo {index + 1}</span>
                           {photo === item.url && <span className="text-[10px] text-[#C72B62] font-bold">Cover</span>}
                         </div>
-                        <input type="text" maxLength={60} defaultValue={item.title}
-                          onInput={(event) => {
-                            const nextTitle = event.currentTarget.value;
-                            setGalleryDetails((prev) => prev.map((entry, entryIndex) => entryIndex === index ? { ...entry, title: nextTitle } : entry));
-                          }}
+                        <input
+                          type="text"
+                          maxLength={60}
+                          data-photo-title="true"
+                          defaultValue={item.title}
                           onBlur={(event) => {
                             const nextTitle = event.currentTarget.value;
                             setGalleryDetails((prev) => prev.map((entry, entryIndex) => entryIndex === index ? { ...entry, title: nextTitle } : entry));
                           }}
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={(event) => event.stopPropagation()}
-                          onKeyDown={(event) => event.stopPropagation()}
-                          placeholder="Balcony, Washroom, Kitchen..." aria-label={`Photo ${index + 1} title`}
+                          placeholder="Balcony, Washroom, Kitchen..."
+                          aria-label={`Photo ${index + 1} title`}
                           autoComplete="off"
-                          className="relative z-10 pointer-events-auto select-text w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-[#C72B62]/20 focus:border-[#C72B62]" />
+                          className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-[#C72B62]/20 focus:border-[#C72B62]"
+                        />
                         <div className="flex items-center gap-3">
                           {photo !== item.url && <button type="button" onClick={() => setPhoto(item.url)} className="text-[10px] font-semibold text-[#C72B62] hover:underline">Set as cover</button>}
                           <button type="button" onClick={() => { const next = galleryDetails.filter((entry) => entry.url !== item.url); setGalleryDetails(next); if (photo === item.url) setPhoto(next[0]?.url || DEFAULT_HOST_PHOTO); }} className="text-[10px] font-semibold text-rose-600 hover:underline">Remove</button>
