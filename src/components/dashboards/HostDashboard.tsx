@@ -58,7 +58,7 @@ interface HostDashboardProps {
 const DEFAULT_LISTING_PHOTO = '/assets/kl-ui/kl-1.jpg';
 
 function suggestedPhotoTitle(fileName: string, index: number): string {
-  const base = fileName.replace(/\\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  const base = fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
   if (!base || /^image\s*\d*$/i.test(base)) return `Photo ${index}`;
   return base.replace(/\b\w/g, (char) => char.toUpperCase()).slice(0, 60);
 }
