@@ -480,6 +480,16 @@ export async function createPropertyThreadInDatabase(propertyId: string): Promis
   return savedThread || (payload.thread as HostThread);
 }
 
+export async function markThreadReadInDatabase(threadId: string): Promise<boolean> {
+  const res = await authFetch('/api/messages', {
+    method: 'PATCH',
+    body: JSON.stringify({ threadId }),
+  });
+  if (!res.ok) return false;
+  invalidateServiceCache('threads:');
+  return true;
+}
+
 export async function sendMessageToDatabase(
   threadId: string,
   message: {
