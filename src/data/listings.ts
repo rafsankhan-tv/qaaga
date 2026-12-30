@@ -9,6 +9,11 @@ export interface ListingReview {
   comment: string;
 }
 
+export interface ListingGalleryPhoto {
+  url: string;
+  title: string;
+}
+
 export interface QaagaListing {
   id: string;
   title: string;
@@ -21,6 +26,7 @@ export interface QaagaListing {
   guestFavorite: boolean;
   image: string;
   gallery: string[];
+  galleryDetails?: ListingGalleryPhoto[];
   category: 'stay' | 'experiences' | 'services';
   maxGuests: number;
   bedrooms: string;
