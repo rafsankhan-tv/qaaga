@@ -163,9 +163,9 @@ export async function GET(req: NextRequest) {
     }
 
     if (sort === 'price-asc') {
-      items.sort((a, b) => a.twoNightPriceUsd - b.twoNightPriceUsd);
+      items.sort((a, b) => a.priceDaily - b.priceDaily);
     } else if (sort === 'price-desc') {
-      items.sort((a, b) => b.twoNightPriceUsd - a.twoNightPriceUsd);
+      items.sort((a, b) => b.priceDaily - a.priceDaily);
     } else if (sort === 'rating') {
       items.sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
     }
