@@ -858,10 +858,12 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   const sortListings = useCallback(
     (items: QaagaListing[], mode: SortOption) => {
       const copy = [...items];
+      const nightlyRate = (item: QaagaListing) =>
+        item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2;
       if (mode === 'price-asc') {
-        copy.sort((a, b) => a.twoNightPriceUsd - b.twoNightPriceUsd);
+        copy.sort((a, b) => nightlyRate(a) - nightlyRate(b));
       } else if (mode === 'price-desc') {
-        copy.sort((a, b) => b.twoNightPriceUsd - a.twoNightPriceUsd);
+        copy.sort((a, b) => nightlyRate(b) - nightlyRate(a));
       } else if (mode === 'rating') {
         copy.sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
       }
@@ -877,7 +879,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     const bySub = base.filter((item) => {
       if (subFilter === 'all') return true;
       if (subFilter === 'guest-fav') return item.guestFavorite;
-      if (subFilter === 'under-100') return item.twoNightPriceUsd < 100;
+      if (subFilter === 'under-100') return (item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) < 100;
       return item.subType === subFilter;
     });
     return sortListings(bySub, sortBy);
