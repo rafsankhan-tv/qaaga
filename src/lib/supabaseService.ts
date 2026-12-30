@@ -97,7 +97,18 @@ function mapDbListingToModel(row: Record<string, unknown>): QaagaListing {
   const image =
     typeof row.image === 'string' && row.image ? row.image : '/assets/kl-ui/kl-1.jpg';
   const gallery = Array.isArray(row.gallery)
-    ? row.gallery.filter((x): x is string => typeof x === 'string' && x.length > 0)
+    ? row.gallery.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 10)
+    : [];
+  const galleryBase = gallery.length > 0 ? gallery : [image];
+  const galleryDetails = Array.isArray(row.gallery_details)
+    ? row.gallery_details
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+        .map((item, index) => ({
+          url: typeof item.url === 'string' ? item.url : galleryBase[index] || image,
+          title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : `Photo ${index + 1}`,
+        }))
+        .filter((item) => Boolean(item.url))
+        .slice(0, 10)
     : [];
 
   return {
@@ -114,7 +125,10 @@ function mapDbListingToModel(row: Record<string, unknown>): QaagaListing {
     reviewsCount: Number(row.reviews_count) || 0,
     guestFavorite: Boolean(row.guest_favorite ?? row.is_featured),
     image,
-    gallery: gallery.length > 0 ? gallery : [image],
+    gallery: galleryBase,
+    galleryDetails: galleryDetails.length > 0
+      ? galleryDetails
+      : galleryBase.slice(0, 10).map((url, index) => ({ url, title: index === 0 ? 'Cover Photo' : `Photo ${index + 1}` })),
     maxGuests: Number(row.max_guests) || 2,
     bedrooms: String(row.bedrooms || '1 bedroom'),
     hostName: String(row.host_name || 'Host'),
