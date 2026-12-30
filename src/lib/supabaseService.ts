@@ -822,7 +822,7 @@ export async function getPropertiesByHost(hostEmail: string): Promise<PropertyRe
 
     try {
       const res = await authFetch(
-        `/api/listings?hostEmail=${encodeURIComponent(cleanEmail)}&includeAll=true`
+        `/api/listings?hostEmail=${encodeURIComponent(cleanEmail)}`
       );
       if (!res.ok) return [];
       const payload = await res.json().catch(() => ({}));
@@ -835,9 +835,9 @@ export async function getPropertiesByHost(hostEmail: string): Promise<PropertyRe
         status: item.status || 'active',
       }));
     } catch (err) {
-      console.warn('Notice: Properties by host query error:', err);
+      console.error('Host properties query failed:', err);
+      throw err instanceof Error ? err : new Error('Unable to load your properties.');
     }
-    return [];
   });
 }
 
