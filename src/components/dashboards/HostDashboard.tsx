@@ -21,6 +21,8 @@ import {
   ShieldCheck,
   Trash2,
   User,
+  Video,
+  Youtube,
   X,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
@@ -61,6 +63,19 @@ function suggestedPhotoTitle(fileName: string, index: number): string {
   const base = fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
   if (!base || /^image\s*\d*$/i.test(base)) return `Photo ${index}`;
   return base.replace(/\b\w/g, (char) => char.toUpperCase()).slice(0, 60);
+}
+
+function getYouTubeVideoId(value: string): string | null {
+  try {
+    const parsed = new URL(value.trim());
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    if (host === 'youtu.be') return parsed.pathname.split('/').filter(Boolean)[0]?.match(/^[\w-]{11}$/)?.[0] || null;
+    if (!['youtube.com', 'm.youtube.com', 'youtube-nocookie.com'].includes(host)) return null;
+    const candidate = parsed.searchParams.get('v') || parsed.pathname.match(/\/(?:embed|shorts|live)\/([\w-]{11})/)?.[1];
+    return candidate && /^[\w-]{11}$/.test(candidate) ? candidate : null;
+  } catch {
+    return null;
+  }
 }
 
 const COMMON_FACILITIES = [
@@ -142,6 +157,8 @@ export default function HostDashboard({
     pool: true,
   });
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+  const [youtubeVideoUrl, setYoutubeVideoUrl] = useState('');
   const [isSavingProperty, setIsSavingProperty] = useState(false);
 
   // View Customer Payment Proof Modal
@@ -421,8 +438,8 @@ export default function HostDashboard({
     e.target.value = '';
     if (files.length === 0) return;
 
-    const replacingDefault = galleryDetails.length === 1 && galleryDetails[0].url === DEFAULT_LISTING_PHOTO;
-    const available = replacingDefault ? 10 : Math.max(0, 10 - galleryDetails.length);
+    const replacingDefault = gallery.length === 1 && gallery[0] === DEFAULT_LISTING_PHOTO;
+    const available = replacingDefault ? 10 : Math.max(0, 10 - gallery.length);
     if (available <= 0) {
       setModalError('A listing can contain up to 10 photos. Remove a photo before adding more.');
       return;
@@ -435,26 +452,104 @@ export default function HostDashboard({
       const results = await Promise.allSettled(selectedFiles.map(async (file, index) => {
         const res = await uploadFileToSupabaseStorage(file, 'qaaga-listings');
         if (res.error || !res.url) throw new Error(`${file.name}: ${res.error || 'Upload failed'}`);
-        return { url: res.url, title: suggestedPhotoTitle(file.name, (replacingDefault ? 0 : galleryDetails.length) + index + 1) };
+        return { url: res.url, title: suggestedPhotoTitle(file.name, (replacingDefault ? 0 : gallery.length) + index + 1), type: 'image' as const };
       }));
       const uploaded = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
       const failed = results.filter((result) => result.status === 'rejected');
 
       if (uploaded.length > 0) {
-        setGalleryDetails((prev) => (replacingDefault
-          ? uploaded
-          : [...prev, ...uploaded.filter((item) => !prev.some((photo) => photo.url === item.url))]
-        ).slice(0, 10));
+        setGalleryDetails((prev) => {
+          const retained = replacingDefault ? prev.filter((item) => item.type === 'video') : prev;
+          return [...retained, ...uploaded.filter((item) => !retained.some((photo) => photo.url === item.url))].slice(0, 13);
+        });
         setGallery((prev) => (replacingDefault
           ? uploaded.map((item) => item.url)
           : [...prev, ...uploaded.map((item) => item.url).filter((url) => !prev.includes(url))]
         ).slice(0, 10));
-        if (replacingDefault || galleryDetails.length === 0 || !mainPhoto) setMainPhoto(uploaded[0].url);
+        if (replacingDefault || gallery.length === 0 || !mainPhoto) setMainPhoto(uploaded[0].url);
       }
       if (failed.length > 0) setModalError(`${uploaded.length} photo(s) uploaded; ${failed.length} failed. Please retry the failed photos.`);
     } finally {
       setIsUploadingPhoto(false);
     }
+  };
+
+  // Upload videos directly from the browser to Supabase Storage (avoids Vercel request-size limits).
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const allowedTypes = ['video/mp4', 'video/webm', 'video/quicktime'];
+    if (!allowedTypes.includes(file.type)) {
+      setModalError('Please choose an MP4, WebM, or MOV video.');
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setModalError('Video size must be 50 MB or less.');
+      return;
+    }
+    const videoCount = galleryDetails.filter((item) => item.type === 'video').length;
+    if (videoCount >= 3) {
+      setModalError('A listing can contain up to 3 videos. Remove a video before adding another.');
+      return;
+    }
+    const supabase = getSupabase();
+    if (!supabase) {
+      setModalError('Supabase is not configured. Please sign in again.');
+      return;
+    }
+
+    setModalError(null);
+    setIsUploadingVideo(true);
+    try {
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError || !user) throw new Error('Please sign in again before uploading a video.');
+      const extension = file.type === 'video/quicktime' ? 'mov' : file.type === 'video/webm' ? 'webm' : 'mp4';
+      const filePath = `${user.id}/videos/${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${extension}`;
+      const { data, error } = await supabase.storage.from('qaaga-listings').upload(filePath, file, {
+        cacheControl: '3600',
+        contentType: file.type,
+        upsert: false,
+      });
+      if (error || !data) throw new Error(error?.message || 'Video upload failed.');
+      const { data: { publicUrl } } = supabase.storage.from('qaaga-listings').getPublicUrl(data.path);
+      setGalleryDetails((prev) => [...prev, {
+        url: publicUrl,
+        title: suggestedPhotoTitle(file.name, prev.filter((item) => item.type === 'video').length + 1),
+        type: 'video',
+        source: 'upload',
+      }].slice(0, 13));
+    } catch (error) {
+      setModalError(error instanceof Error ? error.message : 'Video upload failed. Please try again.');
+    } finally {
+      setIsUploadingVideo(false);
+    }
+  };
+
+  const handleAddYoutubeVideo = () => {
+    const videoId = getYouTubeVideoId(youtubeVideoUrl);
+    if (!videoId) {
+      setModalError('Please paste a valid YouTube video link.');
+      return;
+    }
+    const existingVideos = galleryDetails.filter((item) => item.type === 'video');
+    if (existingVideos.length >= 3) {
+      setModalError('A listing can contain up to 3 videos. Remove a video before adding another.');
+      return;
+    }
+    const embedUrl = `https://www.youtube.com/embed/${videoId}`;
+    if (existingVideos.some((item) => item.url === embedUrl)) {
+      setModalError('This YouTube video has already been added.');
+      return;
+    }
+    setGalleryDetails((prev) => [...prev, {
+      url: embedUrl,
+      title: `YouTube Video ${prev.filter((item) => item.type === 'video').length + 1}`,
+      type: 'video',
+      source: 'youtube',
+    }].slice(0, 13));
+    setYoutubeVideoUrl('');
+    setModalError(null);
   };
 
   // Save / Publish Property
@@ -516,7 +611,7 @@ export default function HostDashboard({
       guestFavorite: true,
       image: mainPhoto,
       gallery: gallery.slice(0, 10),
-      galleryDetails: submittedGalleryDetails.slice(0, 10),
+      galleryDetails: submittedGalleryDetails.slice(0, 13),
       maxGuests,
       bedrooms,
       hostName: hostProfile.fullName,
@@ -547,7 +642,8 @@ export default function HostDashboard({
       setDescription('');
       setMainPhoto(DEFAULT_LISTING_PHOTO);
       setGallery([DEFAULT_LISTING_PHOTO]);
-      setGalleryDetails([{ url: DEFAULT_LISTING_PHOTO, title: 'Cover Photo' }]);
+      setGalleryDetails([{ url: DEFAULT_LISTING_PHOTO, title: 'Cover Photo', type: 'image' }]);
+      setYoutubeVideoUrl('');
     } catch (err) {
       setModalError(
         err instanceof Error ? err.message : 'Failed to save property in Supabase.'
@@ -578,8 +674,9 @@ export default function HostDashboard({
     const savedGallery = (prop.gallery || [prop.image]).slice(0, 10);
     setGallery(savedGallery);
     setGalleryDetails(prop.galleryDetails?.length
-      ? prop.galleryDetails.slice(0, 10)
-      : savedGallery.map((url, index) => ({ url, title: index === 0 ? 'Cover Photo' : `Photo ${index + 1}` })));
+      ? prop.galleryDetails.slice(0, 13)
+      : savedGallery.map((url, index) => ({ url, title: index === 0 ? 'Cover Photo' : `Photo ${index + 1}`, type: 'image' as const })));
+    setYoutubeVideoUrl('');
     if (prop.facilities && typeof prop.facilities === 'object') {
       setFacilities(prop.facilities);
     }
@@ -1556,46 +1653,68 @@ export default function HostDashboard({
                   <span>{modalError}</span>
                 </div>
               )}
-              {/* Listing Photo Gallery */}
+              {/* Listing Photo & Video Gallery */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <label className="block text-xs font-bold text-slate-700">
-                      Listing Photos <span className="text-rose-500">*</span>
+                      Listing Photos & Videos <span className="text-rose-500">*</span>
                     </label>
-                    <p className="text-[11px] text-slate-500 mt-1">Upload up to 10 photos together. Add a title under each photo.</p>
+                    <p className="text-[11px] text-slate-500 mt-1">Add up to 10 photos and 3 videos. Upload a video or paste a YouTube link.</p>
                   </div>
-                  <span className="text-xs font-semibold text-slate-500 tabular-nums">{galleryDetails.length}/10 photos</span>
+                  <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                    {gallery.filter((url) => url !== DEFAULT_LISTING_PHOTO).length}/10 photos · {galleryDetails.filter((item) => item.type === 'video').length}/3 videos
+                  </span>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <div className="w-24 h-20 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden relative shrink-0">
                     <img src={mainPhoto} alt="Cover photo preview" className="w-full h-full object-cover" />
                     <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-bold text-white">COVER</span>
                   </div>
-                  <div>
-                    <label className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer ${isUploadingPhoto || galleryDetails.length >= 10 ? 'opacity-50 pointer-events-none' : ''}`}>
+                  <div className="flex flex-wrap gap-2">
+                    <label className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer ${isUploadingPhoto || gallery.length >= 10 ? 'opacity-50 pointer-events-none' : ''}`}>
                       <ImagePlus size={15} />
-                      <span>{isUploadingPhoto ? 'Uploading photos...' : 'Upload up to 10 photos'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        disabled={isUploadingPhoto || galleryDetails.length >= 10}
-                        className="hidden"
-                        onChange={handlePhotoUpload}
-                      />
+                      <span>{isUploadingPhoto ? 'Uploading photos...' : 'Upload photos'}</span>
+                      <input type="file" accept="image/*" multiple disabled={isUploadingPhoto || gallery.length >= 10} className="hidden" onChange={handlePhotoUpload} />
                     </label>
-                    <p className="text-[11px] text-slate-400 mt-1">JPEG, PNG or WebP · Up to 10 MB per photo</p>
+                    <label className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#C72B62] hover:bg-[#ad2454] text-white text-xs font-bold cursor-pointer ${isUploadingVideo || galleryDetails.filter((item) => item.type === 'video').length >= 3 ? 'opacity-50 pointer-events-none' : ''}`}>
+                      <Video size={15} />
+                      <span>{isUploadingVideo ? 'Uploading video...' : 'Upload video'}</span>
+                      <input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={isUploadingVideo || galleryDetails.filter((item) => item.type === 'video').length >= 3} className="hidden" onChange={handleVideoUpload} />
+                    </label>
                   </div>
                 </div>
+                <p className="text-[11px] text-slate-400">Photos: JPEG, PNG or WebP · Up to 10 MB each. Videos: MP4, WebM or MOV · Up to 50 MB each.</p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={youtubeVideoUrl}
+                    onChange={(event) => setYoutubeVideoUrl(event.target.value)}
+                    placeholder="Paste YouTube video link"
+                    aria-label="YouTube video link"
+                    className="flex-1 h-10 px-3 rounded-xl border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-[#C72B62]/20 focus:border-[#C72B62]"
+                  />
+                  <button type="button" onClick={handleAddYoutubeVideo} disabled={!youtubeVideoUrl.trim() || galleryDetails.filter((item) => item.type === 'video').length >= 3} className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold disabled:opacity-50">
+                    <Youtube size={15} /> Add YouTube video
+                  </button>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {galleryDetails.map((photo, index) => (
+                  {galleryDetails.map((photo, index) => {
+                    const isVideo = photo.type === 'video';
+                    const videoNumber = galleryDetails.slice(0, index + 1).filter((item) => item.type === 'video').length;
+                    const photoNumber = galleryDetails.slice(0, index + 1).filter((item) => item.type !== 'video').length;
+                    return (
                     <div key={`${photo.url}-${index}`} className="flex gap-3 p-2.5 rounded-xl border border-slate-200 bg-white">
-                      <img src={photo.url} alt={photo.title} className="w-24 h-20 rounded-lg object-cover shrink-0" />
+                      <div className="w-24 h-20 rounded-lg overflow-hidden shrink-0 bg-slate-100 flex items-center justify-center">
+                        {isVideo ? (
+                          photo.source === 'youtube' ? <div className="flex flex-col items-center gap-1 text-rose-600"><Youtube size={24} /><span className="text-[9px] font-bold">YOUTUBE</span></div>
+                          : <video src={photo.url} muted preload="metadata" className="w-full h-full object-cover" />
+                        ) : <img src={photo.url} alt={photo.title} className="w-full h-full object-cover" />}
+                      </div>
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] text-slate-500 font-semibold">Photo {index + 1}</span>
-                          {mainPhoto === photo.url && <span className="text-[10px] text-[#C72B62] font-bold">Cover photo</span>}
+                          <span className="text-[10px] text-slate-500 font-semibold">{isVideo ? `Video ${videoNumber}` : `Photo ${photoNumber}`}</span>
+                          {!isVideo && mainPhoto === photo.url && <span className="text-[10px] text-[#C72B62] font-bold">Cover photo</span>}
                         </div>
                         <input
                           type="text"
@@ -1606,29 +1725,31 @@ export default function HostDashboard({
                             const nextTitle = event.currentTarget.value;
                             setGalleryDetails((prev) => prev.map((item, itemIndex) => itemIndex === index ? { ...item, title: nextTitle } : item));
                           }}
-                          placeholder="Balcony, Washroom, Kitchen..."
-                          aria-label={`Photo ${index + 1} title`}
+                          placeholder={isVideo ? 'Video title' : 'Balcony, Washroom, Kitchen...'}
+                          aria-label={`${isVideo ? 'Video' : 'Photo'} ${isVideo ? videoNumber : photoNumber} title`}
                           autoComplete="off"
                           className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-[#C72B62]/20 focus:border-[#C72B62]"
                         />
                         <div className="flex items-center gap-3">
-                          {mainPhoto !== photo.url && (
+                          {!isVideo && mainPhoto !== photo.url && (
                             <button type="button" onClick={() => setMainPhoto(photo.url)} className="text-[10px] font-semibold text-[#C72B62] hover:underline">Set as cover</button>
                           )}
                           <button
                             type="button"
                             onClick={() => {
                               const next = galleryDetails.filter((item) => item.url !== photo.url);
+                              const nextImages = next.filter((item) => item.type !== 'video');
                               setGalleryDetails(next);
-                              setGallery(next.map((item) => item.url));
-                              if (mainPhoto === photo.url) setMainPhoto(next[0]?.url || DEFAULT_LISTING_PHOTO);
+                              setGallery(nextImages.map((item) => item.url));
+                              if (mainPhoto === photo.url) setMainPhoto(nextImages[0]?.url || DEFAULT_LISTING_PHOTO);
                             }}
                             className="text-[10px] font-semibold text-rose-600 hover:underline"
                           >Remove</button>
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 <div className="grid grid-cols-6 gap-2">
                   {[
