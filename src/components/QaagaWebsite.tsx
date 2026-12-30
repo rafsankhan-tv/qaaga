@@ -413,6 +413,22 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       }
 
       const email = session.user.email.trim().toLowerCase();
+      const { data: notificationRows } = await supabase
+        .from('notifications')
+        .select('*')
+        .eq('recipient_email', email)
+        .order('created_at', { ascending: false })
+        .limit(30);
+      if (active && notificationRows) {
+        setNotifications(notificationRows.map((row: any) => ({
+          id: String(row.id),
+          title: String(row.title || 'QAAGA Notification'),
+          body: String(row.message || ''),
+          time: row.created_at ? new Date(row.created_at).toLocaleString() : 'Just now',
+          unread: !row.read,
+          actionType: row.type === 'request' ? 'requests' : row.link?.includes('booking') ? 'trips' : 'messages',
+        })));
+      }
       const dbProfile = await getUserProfileFromDatabase(email);
       if (!active) return null;
       if (dbProfile) {
@@ -1568,6 +1584,9 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     } else if (notif.actionType === 'messages') {
       setIsMessagesOpen(true);
       navigateTo('/messages');
+    } else if (notif.actionType === 'requests') {
+      setIsRequestModalOpen(true);
+      navigateTo('/requests');
     } else {
       setExplorerCollection({ mode: 'wishlist', title: 'Wishlist' });
       navigateTo('/wishlist');
