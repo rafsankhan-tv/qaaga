@@ -834,8 +834,8 @@ export async function getPropertiesByHost(hostEmail: string): Promise<PropertyRe
       const res = await authFetch(
         `/api/listings?hostEmail=${encodeURIComponent(cleanEmail)}`
       );
-      if (!res.ok) return [];
       const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload?.error || `Unable to load your properties (HTTP ${res.status}).`);
       const items = Array.isArray(payload.listings) ? (payload.listings as PropertyRecord[]) : [];
       return items.map((item) => ({
         ...item,
