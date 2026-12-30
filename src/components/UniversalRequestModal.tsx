@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, CheckCircle2, ChevronLeft, Loader2, MapPin, Plus, RefreshCw, Send, X } from 'lucide-react';
 import { GuestProfile } from '@/data/listings';
-import { getAccessToken } from '@/lib/supabaseClient';
+import { getAccessToken, getSupabase } from '@/lib/supabaseClient';
 
 type Provider = { email: string; name: string; area: string; listings: string[] };
 type Offer = { id: string; provider_email: string; amount: number; currency: string; note: string; status: string; created_at: string };
@@ -64,7 +64,21 @@ export const UniversalRequestModal: React.FC<{ profile: GuestProfile; onClose: (
     finally { setLoading(false); }
   }, [profile.role, requestFetch]);
 
-  useEffect(() => { if (view === 'inbox' || view === 'offers') void loadRequests(); }, [view, loadRequests]);
+  useEffect(() => {
+    if (view !== 'inbox' && view !== 'offers') return;
+    void loadRequests();
+    const supabase = getSupabase();
+    if (!supabase || !profile.email) return;
+    const channel = supabase.channel(`qaaga-requests-${profile.email.toLowerCase()}`);
+    if (profile.role === 'host') {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'request_recipients', filter: `provider_email=eq.${profile.email.toLowerCase()}` }, () => { void loadRequests(); });
+    } else {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'customer_requests', filter: `customer_email=eq.${profile.email.toLowerCase()}` }, () => { void loadRequests(); });
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'request_offers', filter: `customer_email=eq.${profile.email.toLowerCase()}` }, () => { void loadRequests(); });
+    }
+    channel.subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [view, loadRequests, profile.email, profile.role]);
 
   const findProviders = async () => {
     if (location.trim().length < 2) { setError('একটি নির্দিষ্ট Area / Location লিখো।'); return; }
