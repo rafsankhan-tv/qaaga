@@ -107,7 +107,26 @@ export async function POST(req: NextRequest) {
     const location = String(body.location || '').trim().slice(0, 160);
     const recipients = Array.isArray(body.recipients) ? [...new Set(body.recipients.map((x: unknown) => String(x).trim().toLowerCase()).filter(Boolean))].slice(0, 100) : [];
     if (!title || location.length < 2 || !recipients.length) return NextResponse.json({ error: 'Add a request title, location, and at least one provider.' }, { status: 400 });
+    if (!['stay', 'services', 'experiences'].includes(serviceType)) return NextResponse.json({ error: 'Unsupported service category.' }, { status: 400 });
     if (recipients.includes(ctx.email)) return NextResponse.json({ error: 'You cannot send a request to your own account.' }, { status: 400 });
+    const locationFilter = location.replace(/[,%()]/g, ' ');
+    const { data: eligibleRows, error: eligibleError } = await ctx.db
+      .from('properties')
+      .select('host_email')
+      .eq('status', 'active')
+      .eq('category', serviceType)
+      .or(`area.ilike.%${locationFilter}%,city.ilike.%${locationFilter}%`)
+      .limit(500);
+    if (eligibleError) throw eligibleError;
+    const eligibleEmails = new Set((eligibleRows || []).map((row: any) => String(row.host_email || '').trim().toLowerCase()).filter(Boolean));
+    if (recipients.some((email: string) => !eligibleEmails.has(email))) {
+      return NextResponse.json({ error: 'One or more selected providers are no longer eligible for this location or service.' }, { status: 409 });
+    }
+    const minBudget = body.budgetMin === '' || body.budgetMin == null ? null : Number(body.budgetMin);
+    const maxBudget = body.budgetMax === '' || body.budgetMax == null ? null : Number(body.budgetMax);
+    if ((minBudget !== null && (!Number.isFinite(minBudget) || minBudget < 0)) || (maxBudget !== null && (!Number.isFinite(maxBudget) || maxBudget < 0)) || (minBudget !== null && maxBudget !== null && minBudget > maxBudget)) {
+      return NextResponse.json({ error: 'Enter a valid budget range.' }, { status: 400 });
+    }
     const { data: request, error } = await ctx.db.from('customer_requests').insert({
       customer_email: ctx.email,
       customer_name: String(body.customerName || '').trim().slice(0, 100),
@@ -116,8 +135,8 @@ export async function POST(req: NextRequest) {
       location,
       details: body.details && typeof body.details === 'object' ? body.details : {},
       provider_emails: recipients,
-      budget_min: body.budgetMin === '' || body.budgetMin == null ? null : Number(body.budgetMin),
-      budget_max: body.budgetMax === '' || body.budgetMax == null ? null : Number(body.budgetMax),
+      budget_min: minBudget,
+      budget_max: maxBudget,
       currency: String(body.currency || 'BDT'),
     }).select().single();
     if (error) throw error;
