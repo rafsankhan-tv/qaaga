@@ -157,7 +157,7 @@ export const HostStudioModal: React.FC<{
           ? uploaded
           : [...prev, ...uploaded.filter((item) => !prev.some((photoItem) => photoItem.url === item.url))]
         ).slice(0, 10));
-        if (replacingDefault || !photo) setPhoto(uploaded[0].url);
+        if (replacingDefault || galleryDetails.length === 0 || !photo) setPhoto(uploaded[0].url);
       }
       if (failed.length > 0) setUploadError(`${uploaded.length} photo(s) uploaded; ${failed.length} failed. Please retry the failed photos.`);
     } finally {
