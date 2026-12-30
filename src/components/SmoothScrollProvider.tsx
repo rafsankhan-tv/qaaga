@@ -76,12 +76,16 @@ export const SmoothScrollProvider: React.FC<SmoothScrollProviderProps> = ({ chil
       smoothWheel: true,
       wheelMultiplier: 1.0,
       anchors: true,
-      prevent: (node) =>
-        node.hasAttribute('data-lenis-prevent') ||
-        node.closest('[data-lenis-prevent]') !== null ||
-        node.classList.contains('modal-scroll') ||
-        node.closest('.modal-scroll') !== null ||
-        node.hasAttribute('data-radix-scroll-area-viewport'),
+      // Keep nested popup/dropdown scroll areas under native browser control.
+      // Lenis must not capture their wheel events or the popup can feel locked.
+      prevent: (node) => {
+        const element = node instanceof Element ? node : null;
+        return Boolean(
+          element?.closest(
+            '[data-lenis-prevent], .modal-scroll, [data-radix-scroll-area-viewport], [role="dialog"], [class*="overflow-y-auto"], [class*="overflow-y-scroll"], [class*="overflow-auto"]'
+          )
+        );
+      },
     });
 
     lenisRef.current = lenis;

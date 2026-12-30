@@ -231,3 +231,30 @@ html.lenis body {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* Native, contained scrolling for every modal, popup, and nested dropdown. */
+.lenis [role="dialog"],
+.lenis [class*="overflow-y-auto"],
+.lenis [class*="overflow-y-scroll"],
+.lenis [class*="overflow-auto"] {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}
+
+.lenis [role="dialog"] [class*="overflow-y-auto"],
+.lenis [role="dialog"] [class*="overflow-y-scroll"],
+.lenis [role="dialog"] [class*="overflow-auto"] {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [role="dialog"],
+  [class*="overflow-y-auto"],
+  [class*="overflow-y-scroll"],
+  [class*="overflow-auto"] {
+    scroll-behavior: smooth;
+  }
+}
