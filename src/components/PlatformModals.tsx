@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
@@ -727,18 +727,44 @@ export const HostStudioModal: React.FC<{
 export const MessagesInboxModal: React.FC<{
   threads: HostThread[];
   activeThreadId: string;
-  onSelectThread: (id: string) => void;
-  onSendMessage: (text: string) => void;
+  currentUserEmail: string;
+  onSelectThread: (id: string) => void | Promise<void>;
+  onSendMessage: (text: string) => Promise<boolean>;
   onClose: () => void;
-}> = ({ threads, activeThreadId, onSelectThread, onSendMessage, onClose }) => {
+}> = ({ threads, activeThreadId, currentUserEmail, onSelectThread, onSendMessage, onClose }) => {
   const [draft, setDraft] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
+  const currentEmail = currentUserEmail.trim().toLowerCase();
+  const isCurrentUserHost = Boolean(activeThread?.hostEmail && activeThread.hostEmail.toLowerCase() === currentEmail);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [activeThread?.id, activeThread?.messages.length]);
+
+  const formatTime = (value?: string) => {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    const today = new Date();
+    const sameDay = date.toDateString() === today.toDateString();
+    return sameDay
+      ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+      : date.toLocaleDateString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft.trim()) return;
-    onSendMessage(draft.trim());
-    setDraft('');
+    const message = draft.trim();
+    if (!message || isSending) return;
+    setIsSending(true);
+    try {
+      const sent = await onSendMessage(message);
+      if (sent) setDraft('');
+    } finally {
+      setIsSending(false);
+    }
   };
 
   return (
@@ -751,117 +777,130 @@ export const MessagesInboxModal: React.FC<{
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="QAAGA dialog"
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-3xl h-[min(540px,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] min-h-0 flex flex-col overflow-hidden"
+        aria-label="QAAGA messages inbox"
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-4xl h-[min(680px,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] min-h-0 flex flex-col overflow-hidden"
       >
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <div>
             <h3 className="text-base font-bold text-slate-950">Messages</h3>
-            <p className="text-xs text-slate-500">Direct communication with verified KL hosts</p>
+            <p className="text-xs text-slate-500">Your conversations on QAAGA</p>
           </div>
           <button
             type="button"
             aria-label="Close messages"
             onClick={onClose}
-            className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
+            className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
           >
             <X size={18} />
           </button>
         </div>
 
         <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 min-h-0">
-          <div className="sm:col-span-5 border-b sm:border-b-0 sm:border-r border-slate-100 overflow-y-auto divide-y divide-slate-100">
-            {threads.map((t) => {
-              const active = activeThread?.id === t.id;
-              const lastMsg = t.messages[t.messages.length - 1];
+          <aside className={`sm:col-span-5 border-b sm:border-b-0 sm:border-r border-slate-100 overflow-y-auto divide-y divide-slate-100 ${activeThread ? 'max-h-36 sm:max-h-none' : ''}`}>
+            {threads.length === 0 ? (
+              <div className="h-full min-h-32 flex flex-col items-center justify-center text-center p-6">
+                <Mail size={24} className="text-slate-300 mb-2" />
+                <p className="text-sm font-semibold text-slate-700">No conversations yet</p>
+                <p className="text-xs text-slate-400 mt-1">Messages about your listings will appear here.</p>
+              </div>
+            ) : threads.map((thread) => {
+              const active = activeThread?.id === thread.id;
+              const lastMsg = thread.messages[thread.messages.length - 1];
+              const isHostForThread = thread.hostEmail?.toLowerCase() === currentEmail;
+              const contactName = isHostForThread ? 'Customer' : thread.hostName;
+              const preview = lastMsg?.text || thread.lastMessage || 'Conversation started';
               return (
                 <button
-                  key={t.id}
+                  key={thread.id}
                   type="button"
-                  onClick={() => onSelectThread(t.id)}
-                  className={`w-full p-3.5 flex items-center gap-3 text-left transition-colors cursor-pointer ${
-                    active ? 'bg-[#C72B62]/[0.06]' : 'hover:bg-slate-50'
-                  }`}
+                  onClick={() => onSelectThread(thread.id)}
+                  className={`w-full p-3.5 flex items-center gap-3 text-left transition-colors cursor-pointer ${active ? 'bg-[#C72B62]/[0.06]' : 'hover:bg-slate-50'}`}
                 >
-                  <ListingImage
-                    src={t.listingImage}
-                    alt={t.hostName}
-                    className="w-11 h-11 rounded-full object-cover shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <p className="text-xs font-bold text-slate-900 truncate">{t.hostName}</p>
-                      <span className="text-[10px] text-slate-400 shrink-0">
-                        {lastMsg?.time}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 truncate">{t.listingTitle}</p>
-                    <p className="text-xs text-slate-600 truncate mt-0.5">{lastMsg?.text}</p>
-                  </div>
+                  <span className="relative shrink-0">
+                    <ListingImage src={thread.listingImage} alt={thread.listingTitle} className="w-11 h-11 rounded-full object-cover" />
+                    {thread.unread && <span className="absolute -right-0.5 -top-0.5 w-3 h-3 rounded-full bg-[#C72B62] ring-2 ring-white" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-slate-900 truncate">{contactName}</span>
+                      <span className="text-[10px] text-slate-400 shrink-0">{formatTime(lastMsg?.time || thread.updatedAt)}</span>
+                    </span>
+                    <span className="block text-[11px] text-slate-500 truncate">{thread.listingTitle}</span>
+                    <span className={`block text-xs truncate mt-0.5 ${thread.unread ? 'font-bold text-slate-800' : 'text-slate-500'}`}>{preview}</span>
+                  </span>
                 </button>
               );
             })}
-          </div>
+          </aside>
 
-          <div className="sm:col-span-7 flex flex-col min-h-0">
-            {activeThread && (
+          <section className="sm:col-span-7 flex flex-col min-h-0">
+            {activeThread ? (
               <>
-                <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-100 text-xs">
-                  <span className="font-bold text-slate-900">{activeThread.hostName}</span>
-                  <span className="text-slate-400 mx-1.5">·</span>
-                  <span className="text-slate-600">{activeThread.listingTitle}</span>
+                <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-100 flex items-center gap-3">
+                  <ListingImage src={activeThread.listingImage} alt={activeThread.listingTitle} className="w-9 h-9 rounded-xl object-cover" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900">{isCurrentUserHost ? 'Customer conversation' : activeThread.hostName}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{activeThread.listingTitle}</p>
+                  </div>
+                  <span className="ml-auto text-[10px] font-semibold text-emerald-600 flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> QAAGA Inbox</span>
                 </div>
 
-                <div className="flex-1 p-4 overflow-y-auto space-y-3">
-                  {activeThread.messages.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`flex ${
-                        m.sender === 'guest' ? 'justify-end' : 'justify-start'
-                      }`}
-                    >
-                      <div
-                        className={`max-w-[82%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
-                          m.sender === 'guest'
-                            ? 'bg-[#C72B62] text-white rounded-br-xs'
-                            : 'bg-slate-100 text-slate-800 rounded-bl-xs'
-                        }`}
-                      >
-                        <p>{m.text}</p>
-                        <span
-                          className={`block text-[10px] mt-1 ${
-                            m.sender === 'guest' ? 'text-white/80' : 'text-slate-400'
-                          }`}
-                        >
-                          {m.time}
-                        </span>
-                      </div>
+                <div className="flex-1 p-4 overflow-y-auto overscroll-contain space-y-3 bg-slate-50/30">
+                  {activeThread.messages.length === 0 ? (
+                    <div className="h-full min-h-32 flex flex-col items-center justify-center text-center">
+                      <Mail size={24} className="text-slate-300 mb-2" />
+                      <p className="text-sm font-semibold text-slate-700">Start the conversation</p>
+                      <p className="text-xs text-slate-400 mt-1">Send a message about this listing.</p>
                     </div>
-                  ))}
+                  ) : activeThread.messages.map((message) => {
+                    const mine = message.senderEmail
+                      ? message.senderEmail.toLowerCase() === currentEmail
+                      : message.sender === (isCurrentUserHost ? 'host' : 'guest');
+                    return (
+                      <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                        <div className={`max-w-[86%] sm:max-w-[78%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed shadow-xs ${mine ? 'bg-[#C72B62] text-white rounded-br-sm' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-sm'}`}>
+                          <p className="whitespace-pre-wrap break-words">{message.text}</p>
+                          <span className={`block text-[10px] mt-1 text-right ${mine ? 'text-white/75' : 'text-slate-400'}`}>{formatTime(message.time)}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div ref={messagesEndRef} />
                 </div>
 
-                <form
-                  onSubmit={handleSubmit}
-                  className="p-3 border-t border-slate-100 flex items-center gap-2"
-                >
-                  <input
-                    type="text"
+                <form onSubmit={handleSubmit} className="p-3 border-t border-slate-100 flex items-end gap-2 bg-white">
+                  <textarea
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Write a message to host..."
-                    className="flex-1 h-10 px-4 rounded-full border border-slate-300 text-xs focus:outline-none focus:border-[#C72B62]"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        e.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                    placeholder="Write a message..."
+                    rows={1}
+                    maxLength={4000}
+                    disabled={isSending}
+                    className="flex-1 min-h-11 max-h-28 resize-y px-4 py-3 rounded-2xl border border-slate-300 text-xs focus:outline-none focus:border-[#C72B62] disabled:opacity-60"
                   />
                   <button
                     type="submit"
                     aria-label="Send message"
-                    className="w-10 h-10 rounded-full bg-[#C72B62] hover:bg-[#ad2253] text-white flex items-center justify-center shrink-0 cursor-pointer"
+                    disabled={!draft.trim() || isSending}
+                    className="w-11 h-11 rounded-2xl bg-[#C72B62] hover:bg-[#ad2253] text-white flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Send size={15} />
+                    {isSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                   </button>
                 </form>
+                <p className="px-4 pb-2 text-[10px] text-slate-400 bg-white">Enter to send · Shift + Enter for a new line</p>
               </>
+            ) : (
+              <div className="h-full flex items-center justify-center text-center p-8">
+                <p className="text-sm text-slate-500">Select a conversation to view messages.</p>
+              </div>
             )}
-          </div>
+          </section>
         </div>
       </div>
     </div>
