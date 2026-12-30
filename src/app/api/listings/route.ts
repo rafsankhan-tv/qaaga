@@ -133,7 +133,7 @@ export async function GET(req: NextRequest) {
 
     if (canViewPrivateProperties) {
       if (hostEmail) {
-        query = query.eq('host_email', hostEmail);
+        query = query.ilike('host_email', hostEmail);
       }
     } else {
       query = query.eq('status', 'active');
