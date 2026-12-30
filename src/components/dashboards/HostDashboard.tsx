@@ -516,8 +516,8 @@ export default function HostDashboard({
       setGalleryDetails((prev) => [...prev, {
         url: publicUrl,
         title: suggestedPhotoTitle(file.name, prev.filter((item) => item.type === 'video').length + 1),
-        type: 'video',
-        source: 'upload',
+        type: 'video' as const,
+        source: 'upload' as const,
       }].slice(0, 13));
     } catch (error) {
       setModalError(error instanceof Error ? error.message : 'Video upload failed. Please try again.');
@@ -545,8 +545,8 @@ export default function HostDashboard({
     setGalleryDetails((prev) => [...prev, {
       url: embedUrl,
       title: `YouTube Video ${prev.filter((item) => item.type === 'video').length + 1}`,
-      type: 'video',
-      source: 'youtube',
+      type: 'video' as const,
+      source: 'youtube' as const,
     }].slice(0, 13));
     setYoutubeVideoUrl('');
     setModalError(null);
