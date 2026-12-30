@@ -473,7 +473,9 @@ export async function createPropertyThreadInDatabase(propertyId: string): Promis
     throw new Error(payload?.error || `Unable to start conversation (HTTP ${res.status})`);
   }
   invalidateServiceCache('threads:');
-  return payload.thread as HostThread;
+  const refreshed = await fetchThreadsWithStatus();
+  const savedThread = refreshed.data.find((thread) => thread.id === String(payload.thread.id));
+  return savedThread || (payload.thread as HostThread);
 }
 
 export async function sendMessageToDatabase(
