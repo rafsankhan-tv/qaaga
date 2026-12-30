@@ -9,6 +9,7 @@ import {
   Heart,
   Loader2,
   Mail,
+  Play,
   Share2,
   ShieldCheck,
   Star,
@@ -225,6 +226,11 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = React.memo(
     setReviewText('');
   };
 
+  const galleryMedia = listing.galleryDetails?.length
+    ? listing.galleryDetails
+    : listing.gallery.map((url, index) => ({ url, title: index === 0 ? 'Cover Photo' : `Photo ${index + 1}`, type: 'image' as const }));
+  const activeMedia = galleryMedia.find((item) => item.url === activePhoto);
+
   return (
     <div
       onClick={onClose}
@@ -298,13 +304,28 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = React.memo(
           <div className="lg:col-span-7 space-y-5">
             <div className="space-y-2.5">
               <div className="relative aspect-[1.35/1] rounded-2xl overflow-hidden bg-slate-100">
-                <ListingImage
-                  src={activePhoto || listing.image}
-                  alt={listing.title}
-                  priority={true}
-                  sizes="(max-width: 1023px) 100vw, 560px"
-                  className="w-full h-full object-cover scale-[1.03]"
-                />
+                {activeMedia?.type === 'video' ? (
+                  activeMedia.source === 'youtube' ? (
+                    <iframe
+                      src={activeMedia.url}
+                      title={activeMedia.title || `${listing.title} video`}
+                      className="w-full h-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allowFullScreen
+                      referrerPolicy="strict-origin-when-cross-origin"
+                    />
+                  ) : (
+                    <video src={activeMedia.url} controls playsInline preload="metadata" className="w-full h-full object-contain bg-black" />
+                  )
+                ) : (
+                  <ListingImage
+                    src={activePhoto || listing.image}
+                    alt={listing.title}
+                    priority={true}
+                    sizes="(max-width: 1023px) 100vw, 560px"
+                    className="w-full h-full object-cover scale-[1.03]"
+                  />
+                )}
                 {listing.guestFavorite && (
                   <span className="absolute top-3.5 left-3.5 bg-white/95 text-slate-900 text-xs font-semibold px-3.5 py-1.5 rounded-full shadow-sm">
                     Guest favorite · Top 5% of homes
@@ -312,21 +333,26 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = React.memo(
                 )}
               </div>
 
-              {listing.gallery.length > 1 && (
+              {galleryMedia.length > 1 && (
                 <div className="flex items-start gap-3 overflow-x-auto pb-1">
-                  {listing.gallery.map((gImg, idx) => {
-                    const caption = listing.galleryDetails?.find((item) => item.url === gImg)?.title || (idx === 0 ? 'Cover Photo' : `Photo ${idx + 1}`);
+                  {galleryMedia.map((media, idx) => {
+                    const caption = media.title || (idx === 0 ? 'Cover Photo' : `Media ${idx + 1}`);
+                    const isVideo = media.type === 'video';
                     return (
                       <button
-                        key={`${gImg}-${idx}`}
+                        key={`${media.url}-${idx}`}
                         type="button"
-                        onClick={() => setActivePhoto(gImg)}
-                        className={`flex w-24 shrink-0 flex-col gap-1 rounded-xl text-left transition-transform duration-200 cursor-pointer ${activePhoto === gImg ? 'scale-[1.02]' : 'opacity-80 hover:opacity-100'}`}
+                        onClick={() => setActivePhoto(media.url)}
+                        className={`flex w-24 shrink-0 flex-col gap-1 rounded-xl text-left transition-transform duration-200 cursor-pointer ${activePhoto === media.url ? 'scale-[1.02]' : 'opacity-80 hover:opacity-100'}`}
                       >
-                        <span className={`block w-24 h-16 rounded-xl overflow-hidden border-2 ${activePhoto === gImg ? 'border-[#C72B62]' : 'border-transparent'}`}>
-                          <ListingImage src={gImg} alt={caption} sizes="96px" className="w-full h-full object-cover" />
+                        <span className={`block w-24 h-16 rounded-xl overflow-hidden border-2 ${activePhoto === media.url ? 'border-[#C72B62]' : 'border-transparent'}`}>
+                          {isVideo ? (
+                            <span className="flex w-full h-full items-center justify-center bg-slate-900 text-white"><Play size={22} fill="currentColor" /></span>
+                          ) : (
+                            <ListingImage src={media.url} alt={caption} sizes="96px" className="w-full h-full object-cover" />
+                          )}
                         </span>
-                        <span className="w-full truncate text-[10px] font-semibold text-slate-600">{caption}</span>
+                        <span className="w-full truncate text-[10px] font-semibold text-slate-600">{caption}{isVideo ? ' · Video' : ''}</span>
                       </button>
                     );
                   })}
