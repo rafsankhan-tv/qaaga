@@ -1684,8 +1684,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     priority={idx < 6}
                     isSaved={wishlistIds.includes(item.id)}
                     isUserToggled={Boolean(userToggledHearts[item.id])}
-                    formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
-                    activeNights={1}
+                    formattedPrice={formatPrice(item.category === 'stay' ? (item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2 : item.twoNightPriceUsd, item.category === 'stay' ? 1 : 2)}
+                    activeNights={item.category === 'stay' ? 1 : activeNights}
                     onOpen={handleOpenListing}
                     onToggleWishlist={handleToggleWishlist}
                   />
@@ -1788,8 +1788,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                           priority={idx < 5}
                           isSaved={wishlistIds.includes(item.id)}
                           isUserToggled={Boolean(userToggledHearts[item.id])}
-                          formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
-                          activeNights={1}
+                          formattedPrice={formatPrice(item.category === 'stay' ? (item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2 : item.twoNightPriceUsd, item.category === 'stay' ? 1 : 2)}
+                          activeNights={item.category === 'stay' ? 1 : activeNights}
                           carouselItem={true}
                           variant="recent"
                           onOpen={handleOpenListing}
@@ -1867,8 +1867,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                           item={item}
                           isSaved={true}
                           isUserToggled={Boolean(userToggledHearts[item.id])}
-                          formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
-                          activeNights={1}
+                          formattedPrice={formatPrice(item.category === 'stay' ? (item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2 : item.twoNightPriceUsd, item.category === 'stay' ? 1 : 2)}
+                          activeNights={item.category === 'stay' ? 1 : activeNights}
                           carouselItem={true}
                           variant="wishlist"
                           onOpen={handleOpenListing}
@@ -1958,8 +1958,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                           item={item}
                           isSaved={wishlistIds.includes(item.id)}
                           isUserToggled={Boolean(userToggledHearts[item.id])}
-                          formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
-                          activeNights={1}
+                          formattedPrice={formatPrice(item.category === 'stay' ? (item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2 : item.twoNightPriceUsd, item.category === 'stay' ? 1 : 2)}
+                          activeNights={item.category === 'stay' ? 1 : activeNights}
                           carouselItem={true}
                           variant="wishlist"
                           onOpen={handleOpenListing}
@@ -2052,8 +2052,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                           item={item}
                           isSaved={wishlistIds.includes(item.id)}
                           isUserToggled={Boolean(userToggledHearts[item.id])}
-                          formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
-                          activeNights={1}
+                          formattedPrice={formatPrice(item.category === 'stay' ? (item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2 : item.twoNightPriceUsd, item.category === 'stay' ? 1 : 2)}
+                          activeNights={item.category === 'stay' ? 1 : activeNights}
                           carouselItem={true}
                           variant="wishlist"
                           onOpen={handleOpenListing}
@@ -2171,8 +2171,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                     priority={idx < 6}
                     isSaved={wishlistIds.includes(item.id)}
                     isUserToggled={Boolean(userToggledHearts[item.id])}
-                    formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2, 1)}
-                    activeNights={1}
+                    formattedPrice={formatPrice(item.category === 'stay' ? (item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2 : item.twoNightPriceUsd, item.category === 'stay' ? 1 : 2)}
+                    activeNights={item.category === 'stay' ? 1 : activeNights}
                     vividSavedState={true}
                     onOpen={handleOpenListing}
                     onToggleWishlist={handleToggleWishlist}
@@ -2609,12 +2609,12 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           items={explorerItems}
           wishlistIds={wishlistIds}
           userToggledHearts={userToggledHearts}
-          activeNights={1}
+          activeNights={activeNights}
           onlyGuestFavorites={explorerOnlyFavorites}
           sortBy={explorerSort}
           onToggleGuestFavorites={() => setExplorerOnlyFavorites((p) => !p)}
           onChangeSort={setExplorerSort}
-          formatPrice={(usd) => formatPrice(usd, 1)}
+          formatPrice={(usd, nightsOverride) => formatPrice(usd, nightsOverride)}
           onOpenListing={handleOpenListing}
           onToggleWishlist={handleToggleWishlist}
           onClose={() => {
