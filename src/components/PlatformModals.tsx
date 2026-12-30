@@ -21,10 +21,19 @@ import {
   BookingRecord,
   GuestProfile,
   HostThread,
+  ListingGalleryPhoto,
   QaagaListing,
 } from '@/data/listings';
 import { ListingCard, ListingImage } from './ListingCard';
 import { uploadFileToSupabaseStorage } from '@/lib/supabaseService';
+
+const DEFAULT_HOST_PHOTO = '/assets/kl-ui/kl-1.jpg';
+
+function getSuggestedHostPhotoTitle(fileName: string, index: number): string {
+  const base = fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  if (!base || /^image\s*\d*$/i.test(base)) return `Photo ${index}`;
+  return base.replace(/\b\w/g, (char) => char.toUpperCase()).slice(0, 60);
+}
 
 /* ========================================================================= */
 /* 1. BECOME A HOST / CREATE & MANAGE LISTINGS MODAL                         */
@@ -41,6 +50,8 @@ export interface HostListingDraft {
   description: string;
   twoNightUsd: number;
   photo: string;
+  gallery: string[];
+  galleryDetails: ListingGalleryPhoto[];
   guestFav: boolean;
 }
 
@@ -82,7 +93,10 @@ export const HostStudioModal: React.FC<{
   const [bedrooms, setBedrooms] = useState('1 bedroom');
   const [description, setDescription] = useState('');
   const [twoNightUsd, setTwoNightUsd] = useState('120');
-  const [photo, setPhoto] = useState('/assets/kl-ui/kl-1.jpg');
+  const [photo, setPhoto] = useState(DEFAULT_HOST_PHOTO);
+  const [galleryDetails, setGalleryDetails] = useState<ListingGalleryPhoto[]>([
+    { url: DEFAULT_HOST_PHOTO, title: 'Cover Photo' },
+  ]);
   const [guestFav, setGuestFav] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -117,19 +131,35 @@ export const HostStudioModal: React.FC<{
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadError('');
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const replacingDefault = galleryDetails.length === 1 && galleryDetails[0].url === DEFAULT_HOST_PHOTO;
+    const available = replacingDefault ? 10 : Math.max(0, 10 - galleryDetails.length);
+    if (available <= 0) {
+      setUploadError('A listing can contain up to 10 photos. Remove a photo before adding more.');
+      return;
+    }
+    const selectedFiles = files.slice(0, available);
+    setUploadError(files.length > available ? 'Only the first available photos were selected; the maximum is 10.' : '');
     setIsUploading(true);
     try {
-      const res = await uploadFileToSupabaseStorage(file, 'qaaga-listings');
-      if (res.url) {
-        setPhoto(res.url);
-      } else if (res.error) {
-        setUploadError(res.error);
+      const results = await Promise.allSettled(selectedFiles.map(async (file, index) => {
+        const res = await uploadFileToSupabaseStorage(file, 'qaaga-listings');
+        if (res.error || !res.url) throw new Error(`${file.name}: ${res.error || 'Upload failed'}`);
+        return { url: res.url, title: getSuggestedHostPhotoTitle(file.name, (replacingDefault ? 0 : galleryDetails.length) + index + 1) };
+      }));
+      const uploaded = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      const failed = results.filter((result) => result.status === 'rejected');
+      if (uploaded.length > 0) {
+        setGalleryDetails((prev) => (replacingDefault
+          ? uploaded
+          : [...prev, ...uploaded.filter((item) => !prev.some((photoItem) => photoItem.url === item.url))]
+        ).slice(0, 10));
+        if (replacingDefault || !photo) setPhoto(uploaded[0].url);
       }
-    } catch {
-      setUploadError('Failed to upload image. Please try again.');
+      if (failed.length > 0) setUploadError(`${uploaded.length} photo(s) uploaded; ${failed.length} failed. Please retry the failed photos.`);
     } finally {
       setIsUploading(false);
     }
@@ -169,12 +199,15 @@ export const HostStudioModal: React.FC<{
         description: description.trim(),
         twoNightUsd: Math.round(parsedPrice * 100) / 100,
         photo,
+        gallery: galleryDetails.map((item) => item.url).slice(0, 10),
+        galleryDetails: galleryDetails.slice(0, 10),
         guestFav,
       });
       setTitle('');
       setDescription('');
       setTwoNightUsd('120');
-      setPhoto('/assets/kl-ui/kl-1.jpg');
+      setPhoto(DEFAULT_HOST_PHOTO);
+      setGalleryDetails([{ url: DEFAULT_HOST_PHOTO, title: 'Cover Photo' }]);
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : 'Unable to publish listing to Supabase.'
@@ -541,54 +574,56 @@ export const HostStudioModal: React.FC<{
                 />
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-slate-800">
-                    Listing Photo (Supabase Storage)
-                  </label>
+                            <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800">Listing Photos</label>
+                    <p className="text-[11px] text-slate-500 mt-1">Select up to 10 pictures together and title each one.</p>
+                  </div>
+                  <span className="text-xs font-semibold text-slate-500 tabular-nums">{galleryDetails.length}/10</span>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    disabled={isUploading}
+                    disabled={isUploading || galleryDetails.length >= 10}
                     className="text-xs font-semibold text-[#C72B62] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
                   >
-                    {isUploading ? (
-                      <>
-                        <Loader2 size={13} className="animate-spin" />
-                        <span>Uploading...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Upload size={13} />
-                        <span>Upload image</span>
-                      </>
-                    )}
+                    {isUploading ? <><Loader2 size={13} className="animate-spin" /><span>Uploading...</span></> : <><Upload size={13} /><span>Upload photos</span></>}
                   </button>
                 </div>
 
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
+                <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={handleFileUpload} className="hidden" />
 
-                {uploadError && (
-                  <p className="text-xs text-rose-600 font-semibold">{uploadError}</p>
-                )}
+                {uploadError && <p className="text-xs text-rose-600 font-semibold">{uploadError}</p>}
 
                 <div className="relative aspect-[16/9] w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
-                  <ListingImage src={photo} alt="Listing preview" className="w-full h-full object-cover" />
-                  <div className="absolute bottom-2 left-2 bg-slate-900/75 backdrop-blur-xs text-white text-[11px] font-medium px-2 py-0.5 rounded-md">
-                    Active Cover Photo
-                  </div>
+                  <ListingImage src={photo} alt="Listing cover preview" className="w-full h-full object-cover" />
+                  <div className="absolute bottom-2 left-2 bg-slate-900/75 backdrop-blur-xs text-white text-[11px] font-medium px-2 py-0.5 rounded-md">Active Cover Photo</div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {galleryDetails.map((item, index) => (
+                    <div key={item.url} className="flex gap-3 p-2.5 rounded-xl border border-slate-200 bg-white">
+                      <ListingImage src={item.url} alt={item.title} className="w-24 h-20 rounded-lg object-cover shrink-0" />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-slate-500 font-semibold">Photo {index + 1}</span>
+                          {photo === item.url && <span className="text-[10px] text-[#C72B62] font-bold">Cover</span>}
+                        </div>
+                        <input type="text" maxLength={60} value={item.title}
+                          onChange={(event) => setGalleryDetails((prev) => prev.map((entry) => entry.url === item.url ? { ...entry, title: event.target.value } : entry))}
+                          placeholder="Balcony, Washroom, Kitchen..." aria-label={`Photo ${index + 1} title`}
+                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[#C72B62]" />
+                        <div className="flex items-center gap-3">
+                          {photo !== item.url && <button type="button" onClick={() => setPhoto(item.url)} className="text-[10px] font-semibold text-[#C72B62] hover:underline">Set as cover</button>}
+                          <button type="button" onClick={() => { const next = galleryDetails.filter((entry) => entry.url !== item.url); setGalleryDetails(next); if (photo === item.url) setPhoto(next[0]?.url || DEFAULT_HOST_PHOTO); }} className="text-[10px] font-semibold text-rose-600 hover:underline">Remove</button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 <div>
-                  <p className="text-[11px] text-slate-500 mb-1.5 font-medium">
-                    Or choose from architectural presets:
-                  </p>
+                  <p className="text-[11px] text-slate-500 mb-1.5 font-medium">Or choose from architectural presets:</p>
                   <div className="grid grid-cols-6 gap-2">
                     {[
                       '/assets/kl-ui/kl-1.jpg',
@@ -598,23 +633,21 @@ export const HostStudioModal: React.FC<{
                       '/assets/kl-ui/kl-5.jpg',
                       '/assets/kl-ui/kl-6.jpg',
                     ].map((src) => (
-                      <button
-                        key={src}
-                        type="button"
-                        onClick={() => setPhoto(src)}
-                        className={`aspect-square rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
-                          photo === src
-                            ? 'border-[#C72B62] scale-105'
-                            : 'border-transparent opacity-70 hover:opacity-100'
-                        }`}
-                      >
+                      <button key={src} type="button"
+                        onClick={() => {
+                          const existing = galleryDetails.find((item) => item.url === src);
+                          if (!existing && galleryDetails.length >= 10) { setUploadError('A listing can contain up to 10 photos.'); return; }
+                          setUploadError('');
+                          setPhoto(src);
+                          setGalleryDetails((prev) => [{ url: src, title: existing?.title || 'Cover Photo' }, ...prev.filter((item) => item.url !== src)].slice(0, 10));
+                        }}
+                        className={`aspect-square rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${photo === src ? 'border-[#C72B62] scale-105' : 'border-transparent opacity-70 hover:opacity-100'}`}>
                         <ListingImage src={src} alt="" className="w-full h-full object-cover" />
                       </button>
                     ))}
                   </div>
                 </div>
               </div>
-
               <button
                 type="submit"
                 disabled={isPublishing}
