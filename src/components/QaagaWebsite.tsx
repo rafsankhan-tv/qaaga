@@ -554,8 +554,9 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
             guestFavorite: Boolean(item.guest_favorite ?? item.is_featured),
             image: String(item.image || '/assets/kl-ui/kl-1.jpg'),
             gallery: Array.isArray(item.gallery)
-              ? item.gallery
+              ? item.gallery.slice(0, 10)
               : [String(item.image || '/assets/kl-ui/kl-1.jpg')],
+            galleryDetails: Array.isArray(item.gallery_details) ? item.gallery_details : [],
             maxGuests: Number(item.max_guests) || 2,
             bedrooms: String(item.bedrooms || '1 bedroom'),
             hostName: String(item.host_name || 'Host'),
@@ -1362,7 +1363,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       reviewsCount: 0,
       guestFavorite: data.guestFav,
       image: data.photo,
-      gallery: [data.photo],
+      gallery: (data.gallery?.length ? data.gallery : [data.photo]).slice(0, 10),
+      galleryDetails: (data.galleryDetails?.length ? data.galleryDetails : [{ url: data.photo, title: 'Cover Photo' }]).slice(0, 10),
       category: data.category,
       maxGuests: Math.max(1, data.maxGuests || 2),
       bedrooms:
