@@ -389,6 +389,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   // Sync live Supabase Auth session and hydrate verified profile
   useEffect(() => {
     let active = true;
+    let notificationChannel: any = null;
     const supabase = getSupabase();
     if (!supabase || !isSupabaseConfigured()) return;
 
@@ -420,14 +421,22 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         .order('created_at', { ascending: false })
         .limit(30);
       if (active && notificationRows) {
-        setNotifications(notificationRows.map((row: any) => ({
+        const mapNotification = (row: any): AppNotification => ({
           id: String(row.id),
           title: String(row.title || 'QAAGA Notification'),
           body: String(row.message || ''),
           time: row.created_at ? new Date(row.created_at).toLocaleString() : 'Just now',
           unread: !row.read,
           actionType: row.type === 'request' ? 'requests' : row.link?.includes('booking') ? 'trips' : 'messages',
-        })));
+        });
+        setNotifications(notificationRows.map(mapNotification));
+        if (notificationChannel) void supabase.removeChannel(notificationChannel);
+        notificationChannel = supabase
+          .channel(`qaaga-notifications-${email}`)
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_email=eq.${email}` }, (payload) => {
+            setNotifications((prev) => [mapNotification(payload.new), ...prev].slice(0, 30));
+          })
+          .subscribe();
       }
       const dbProfile = await getUserProfileFromDatabase(email);
       if (!active) return null;
@@ -491,6 +500,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     return () => {
       active = false;
       authListener?.subscription?.unsubscribe();
+      if (notificationChannel && supabase) void supabase.removeChannel(notificationChannel);
     };
   }, [openAdminPanel]);
 
@@ -1577,6 +1587,8 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     setNotifications((prev) =>
       prev.map((n) => (n.id === notif.id ? { ...n, unread: false } : n))
     );
+    const notificationClient = getSupabase();
+    if (notificationClient) void notificationClient.from('notifications').update({ read: true }).eq('id', notif.id);
     setIsNotifOpen(false);
     if (notif.actionType === 'trips') {
       setIsTripsOpen(true);
@@ -1642,9 +1654,13 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           setIsAccountOpen(false);
           setIsNotifOpen((prev) => !prev);
         }}
-        onMarkAllNotifsRead={() =>
-          setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
-        }
+        onMarkAllNotifsRead={() => {
+          setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+          const notificationClient = getSupabase();
+          if (notificationClient && profile.email) {
+            void notificationClient.from('notifications').update({ read: true }).eq('recipient_email', profile.email);
+          }
+        }}
         onClickNotification={handleClickNotification}
         isAccountOpen={isAccountOpen}
         onToggleAccount={() => {
