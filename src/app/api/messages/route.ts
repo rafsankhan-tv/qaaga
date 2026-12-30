@@ -18,12 +18,11 @@ export async function GET(req: NextRequest) {
 
     if (!auth.ctx.isAdmin) {
       query = query.or(
-        `customer_email.eq.${auth.ctx.email},host_email.eq.${auth.ctx.email}`
+        `guest_email.eq.${auth.ctx.email},host_email.eq.${auth.ctx.email}`
       );
     }
 
     const { data, error } = await query;
-
     if (error) {
       return NextResponse.json(
         { threads: [], status: 'error', error: error.message },
@@ -34,7 +33,9 @@ export async function GET(req: NextRequest) {
     const threads = Array.isArray(data)
       ? data.map((t: Record<string, unknown>) => ({
           id: String(t.id),
-          customerEmail: typeof t.customer_email === 'string' ? t.customer_email : undefined,
+          propertyId: String(t.property_id || ''),
+          guestEmail: typeof t.guest_email === 'string' ? t.guest_email : undefined,
+          customerEmail: typeof t.guest_email === 'string' ? t.guest_email : undefined,
           hostEmail: typeof t.host_email === 'string' ? t.host_email : undefined,
           hostName: String(t.host_name || 'Host'),
           listingTitle: String(t.listing_title || 'Listing'),
@@ -64,8 +65,44 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => null);
-    const validated = MessageSchema.safeParse(body);
 
+    // Start or reuse a conversation through the database's SECURITY INVOKER RPC.
+    // The RPC resolves the real host email from the property row and enforces
+    // that only a signed-in guest can contact an active listing's host.
+    if (body?.action === 'create-thread') {
+      const propertyId = typeof body.propertyId === 'string' ? body.propertyId.trim() : '';
+      if (!propertyId || propertyId.length > 160) {
+        return NextResponse.json({ error: 'A valid listing is required to message the host.' }, { status: 422 });
+      }
+
+      const { data, error } = await auth.ctx.client.rpc('create_property_thread', {
+        p_property_id: propertyId,
+      });
+      if (error) {
+        return NextResponse.json({ error: error.message || 'Unable to start this conversation.' }, { status: 400 });
+      }
+
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row?.id) {
+        return NextResponse.json({ error: 'Unable to create or find this conversation.' }, { status: 404 });
+      }
+
+      return NextResponse.json({
+        success: true,
+        thread: {
+          id: String(row.id),
+          propertyId,
+          hostName: String(row.host_name || 'Host'),
+          listingTitle: String(row.listing_title || 'Listing'),
+          listingImage: String(row.listing_image || '/assets/kl-ui/kl-1.jpg'),
+          unread: Boolean(row.unread),
+          guestEmail: auth.ctx.email,
+          messages: [],
+        },
+      }, { status: 201 });
+    }
+
+    const validated = MessageSchema.safeParse(body);
     if (!validated.success) {
       return NextResponse.json(
         { error: 'Invalid message payload', details: validated.error.format() },
@@ -73,53 +110,40 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { threadId, sender, text, time, hostName, hostEmail, listingTitle, listingImage } =
-      validated.data;
-    const db = auth.ctx.adminClient || auth.ctx.client;
-
+    const { threadId, text, time } = validated.data;
+    // Use the authenticated user client so RLS validates the sender against
+    // the actual host_email / guest_email participant fields.
+    const db = auth.ctx.client;
     const { data: existingThread, error: threadReadErr } = await db
       .from('threads')
-      .select('id, customer_email, host_email')
+      .select('id, property_id, guest_email, host_email')
       .eq('id', threadId)
       .maybeSingle();
 
     if (threadReadErr) {
       return NextResponse.json({ error: threadReadErr.message }, { status: 500 });
     }
-
-    if (existingThread) {
-      const isParticipant =
-        String(existingThread.customer_email || '').toLowerCase() === auth.ctx.email ||
-        String(existingThread.host_email || '').toLowerCase() === auth.ctx.email;
-      if (!isParticipant && !auth.ctx.isAdmin) {
-        return NextResponse.json(
-          { error: 'Forbidden: You cannot post to this conversation.' },
-          { status: 403 }
-        );
-      }
-    } else {
-      const { error: createThreadErr } = await db.from('threads').insert({
-        id: threadId,
-        customer_email: auth.ctx.email,
-        host_email: hostEmail ? hostEmail.toLowerCase() : null,
-        host_name: hostName || 'Host',
-        listing_title: listingTitle || 'Property Inquiry',
-        listing_image: listingImage || '/assets/kl-ui/kl-1.jpg',
-        unread: true,
-        last_message: text,
-        updated_at: new Date().toISOString(),
-      });
-
-      if (createThreadErr) {
-        return NextResponse.json({ error: createThreadErr.message }, { status: 500 });
-      }
+    if (!existingThread) {
+      return NextResponse.json({ error: 'Conversation not found. Open the listing and start a new message.' }, { status: 404 });
     }
 
+    const actorEmail = auth.ctx.email.toLowerCase();
+    const isGuest = String(existingThread.guest_email || '').toLowerCase() === actorEmail;
+    const isHost = String(existingThread.host_email || '').toLowerCase() === actorEmail;
+    if (!isGuest && !isHost && !auth.ctx.isAdmin) {
+      return NextResponse.json(
+        { error: 'Forbidden: You cannot post to this conversation.' },
+        { status: 403 }
+      );
+    }
+
+    const sender = auth.ctx.isAdmin ? 'admin' : isHost ? 'host' : 'guest';
     const { data: msgRow, error: msgErr } = await db
       .from('messages')
       .insert({
         thread_id: threadId,
-        sender: auth.ctx.isAdmin ? sender : sender === 'admin' ? 'guest' : sender,
+        sender,
+        sender_email: actorEmail,
         text,
         time,
       })
@@ -137,6 +161,7 @@ export async function POST(req: NextRequest) {
       .from('threads')
       .update({
         last_message: text,
+        unread: sender === 'guest',
         updated_at: new Date().toISOString(),
       })
       .eq('id', threadId);
