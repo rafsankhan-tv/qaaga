@@ -92,6 +92,7 @@ interface HeaderSearchProps {
   onChangeCurrency: (c: CurrencyCode) => void;
 
   onOpenHostModal: () => void;
+  onOpenRequestModal: () => void;
   onOpenTrips: () => void;
   onOpenMessages: () => void;
   onOpenWishlist: () => void;
@@ -147,6 +148,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
   currency,
   onChangeCurrency,
   onOpenHostModal,
+  onOpenRequestModal,
   onOpenTrips,
   onOpenMessages,
   onOpenWishlist,
@@ -621,8 +623,8 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
 
                   <button
                     type="button"
-                    aria-label="Create new listing"
-                    onClick={onOpenHostModal}
+                    aria-label="Create a customer request"
+                    onClick={onOpenRequestModal}
                     className="flex w-9 h-9 rounded-full bg-white border border-slate-300/90 hover:border-slate-400 items-center justify-center active:scale-95 transition-all shrink-0 cursor-pointer shadow-[0_2px_8px_rgba(15,23,42,0.06)] hover:scale-105"
                   >
                     <Plus size={17} strokeWidth={2.4} className="text-[#FF2E5B]" />
@@ -1316,8 +1318,8 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = React.memo(({
           {/* Adjacent White '+' Circle Button with Coral Plus Icon */}
           <button
             type="button"
-            aria-label="Create new listing"
-            onClick={onOpenHostModal}
+            aria-label="Create a customer request"
+            onClick={onOpenRequestModal}
             className="flex w-11 h-11 rounded-full bg-white border border-slate-300/90 hover:border-slate-400 items-center justify-center active:scale-95 transition-all shrink-0 cursor-pointer shadow-[0_2px_8px_rgba(15,23,42,0.06)] hover:scale-105"
           >
             <Plus size={20} strokeWidth={2.3} className="text-[#FF2E5B]" />
