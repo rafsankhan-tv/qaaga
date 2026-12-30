@@ -313,26 +313,23 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = React.memo(
               </div>
 
               {listing.gallery.length > 1 && (
-                <div className="flex items-center gap-2.5">
-                  {listing.gallery.map((gImg, idx) => (
-                    <button
-                      key={`${gImg}-${idx}`}
-                      type="button"
-                      onClick={() => setActivePhoto(gImg)}
-                      className={`relative w-20 h-14 rounded-xl overflow-hidden border-2 transition-transform duration-200 cursor-pointer ${
-                        activePhoto === gImg
-                          ? 'border-[#C72B62] scale-[1.02]'
-                          : 'border-transparent opacity-75 hover:opacity-100'
-                      }`}
-                    >
-                      <ListingImage
-                        src={gImg}
-                        alt=""
-                        sizes="80px"
-                        className="w-full h-full object-cover"
-                      />
-                    </button>
-                  ))}
+                <div className="flex items-start gap-3 overflow-x-auto pb-1">
+                  {listing.gallery.map((gImg, idx) => {
+                    const caption = listing.galleryDetails?.find((item) => item.url === gImg)?.title || (idx === 0 ? 'Cover Photo' : `Photo ${idx + 1}`);
+                    return (
+                      <button
+                        key={`${gImg}-${idx}`}
+                        type="button"
+                        onClick={() => setActivePhoto(gImg)}
+                        className={`flex w-24 shrink-0 flex-col gap-1 rounded-xl text-left transition-transform duration-200 cursor-pointer ${activePhoto === gImg ? 'scale-[1.02]' : 'opacity-80 hover:opacity-100'}`}
+                      >
+                        <span className={`block w-24 h-16 rounded-xl overflow-hidden border-2 ${activePhoto === gImg ? 'border-[#C72B62]' : 'border-transparent'}`}>
+                          <ListingImage src={gImg} alt={caption} sizes="96px" className="w-full h-full object-cover" />
+                        </span>
+                        <span className="w-full truncate text-[10px] font-semibold text-slate-600">{caption}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
