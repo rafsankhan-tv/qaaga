@@ -621,12 +621,13 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
 
       const threadId = String(row.thread_id || '');
       if (!threadId) return;
+      const isCurrentlyOpen = isMessagesOpen && activeThreadId === threadId;
       setThreads((prev) =>
         prev.map((thread) =>
           thread.id === threadId
             ? {
                 ...thread,
-                unread: true,
+                unread: !isCurrentlyOpen,
                 messages: thread.messages.some((message) => message.id === String(row.id))
                   ? thread.messages
                   : [
@@ -644,9 +645,10 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
             : thread
         )
       );
+      if (isCurrentlyOpen) void markThreadReadInDatabase(threadId);
     });
 
-    const unsubBookings = subscribeToSupabaseTable('bookings', (payload) => {
+    const unsubBookings = subscribeToSupabaseTable('bookings, (payload) => {
       if (payload.eventType === 'INSERT') {
         const b = payload.new as Record<string, any> | undefined;
         if (b) {
@@ -690,7 +692,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
       unsubThreads();
       unsubMessages();
     };
-  }, [profile.email, profile.role]);
+  }, [profile.email, profile.role, activeThreadId, isMessagesOpen]);
 
   useEffect(() => {
     if (!hydrated) return;
