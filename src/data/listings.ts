@@ -86,7 +86,7 @@ export interface AppNotification {
   body: string;
   time: string;
   unread: boolean;
-  actionType: 'trips' | 'messages' | 'wishlist';
+  actionType: 'trips' | 'messages' | 'wishlist' | 'requests';
 }
 
 export interface GuestProfile {
