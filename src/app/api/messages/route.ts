@@ -40,14 +40,26 @@ export async function GET(req: NextRequest) {
           hostName: String(t.host_name || 'Host'),
           listingTitle: String(t.listing_title || 'Listing'),
           listingImage: String(t.listing_image || '/assets/kl-ui/kl-1.jpg'),
-          unread: Boolean(t.unread),
+          unread: auth.ctx.isAdmin
+            ? Boolean(t.unread)
+            : String(t.host_email || '').toLowerCase() === auth.ctx.email
+              ? Boolean(t.host_unread ?? t.unread)
+              : Boolean(t.guest_unread),
+          lastMessage: String(t.last_message || ''),
+          updatedAt: typeof t.updated_at === 'string' ? t.updated_at : undefined,
           messages: Array.isArray(t.messages)
-            ? t.messages.map((m: Record<string, unknown>) => ({
-                id: String(m.id),
-                sender: m.sender,
-                text: String(m.text || ''),
-                time: String(m.time || ''),
-              }))
+            ? [...t.messages]
+                .sort((a: Record<string, unknown>, b: Record<string, unknown>) =>
+                  new Date(String(a.created_at || 0)).getTime() - new Date(String(b.created_at || 0)).getTime()
+                )
+                .map((m: Record<string, unknown>) => ({
+                  id: String(m.id),
+                  sender: m.sender,
+                  senderEmail: typeof m.sender_email === 'string' ? m.sender_email : undefined,
+                  text: String(m.text || ''),
+                  time: typeof m.created_at === 'string' ? m.created_at : String(m.time || ''),
+                  createdAt: typeof m.created_at === 'string' ? m.created_at : undefined,
+                }))
             : [],
         }))
       : [];
@@ -56,6 +68,48 @@ export async function GET(req: NextRequest) {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to load messages';
     return NextResponse.json({ threads: [], status: 'error', error: message }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const auth = await requireAuthenticatedUser(req);
+  if (!auth.ok) return auth.response;
+
+  try {
+    const body = await req.json().catch(() => null);
+    const threadId = typeof body?.threadId === 'string' ? body.threadId.trim() : '';
+    if (!threadId) return NextResponse.json({ error: 'A conversation is required.' }, { status: 422 });
+
+    const { data: thread, error: readError } = await auth.ctx.client
+      .from('threads')
+      .select('id, host_email, guest_email')
+      .eq('id', threadId)
+      .maybeSingle();
+    if (readError) return NextResponse.json({ error: readError.message }, { status: 500 });
+    if (!thread) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
+
+    const actor = auth.ctx.email.toLowerCase();
+    const isHost = String(thread.host_email || '').toLowerCase() === actor;
+    const isGuest = String(thread.guest_email || '').toLowerCase() === actor;
+    if (!isHost && !isGuest && !auth.ctx.isAdmin) {
+      return NextResponse.json({ error: 'You are not a participant in this conversation.' }, { status: 403 });
+    }
+
+    const readState = auth.ctx.isAdmin
+      ? { host_unread: false, guest_unread: false, unread: false }
+      : isHost
+        ? { host_unread: false, unread: false }
+        : { guest_unread: false };
+    const { error: updateError } = await auth.ctx.client
+      .from('threads')
+      .update(readState)
+      .eq('id', threadId);
+    if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500 });
+
+    return NextResponse.json({ success: true, threadId, unread: false });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to mark conversation as read';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
@@ -156,12 +210,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const now = new Date().toISOString();
     const { error: threadUpdateErr } = await db
       .from('threads')
       .update({
         last_message: text,
         unread: sender === 'guest',
-        updated_at: new Date().toISOString(),
+        host_unread: sender === 'guest',
+        guest_unread: sender === 'host',
+        updated_at: now,
       })
       .eq('id', threadId);
 
