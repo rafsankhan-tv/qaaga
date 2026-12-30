@@ -66,9 +66,8 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => null);
 
-    // Start or reuse a conversation through the database's SECURITY INVOKER RPC.
-    // The RPC resolves the real host email from the property row and enforces
-    // that only a signed-in guest can contact an active listing's host.
+    // Start or reuse a conversation through the authenticated database RPC.
+    // It resolves the real host email from the property row and prevents self-messaging.
     if (body?.action === 'create-thread') {
       const propertyId = typeof body.propertyId === 'string' ? body.propertyId.trim() : '';
       if (!propertyId || propertyId.length > 160) {
