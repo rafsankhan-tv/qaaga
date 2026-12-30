@@ -68,11 +68,17 @@ html.lenis body {
   scrollbar-width: none;
 }
 
+/* Horizontal listing rails must not trap vertical page-wheel scrolling. */
+.qaaga-horizontal-rail,
+.carousel-scroll {
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Native GPU-accelerated horizontal carousel scrolling */
 .carousel-scroll {
   scroll-behavior: smooth;
-  overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
   scroll-snap-type: x mandatory;
 }
 
