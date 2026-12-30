@@ -99,13 +99,22 @@ export async function GET(req: NextRequest) {
 
   if (includeAll || hostEmail) {
     const auth = await requireAuthenticatedUser(req);
-    if (auth.ok) {
-      client = auth.ctx.client;
-      canViewPrivateProperties =
-        auth.ctx.isAdmin || Boolean(hostEmail && hostEmail === auth.ctx.email);
-    } else if (includeAll) {
+    if (!auth.ok) {
       return auth.response;
     }
+
+    // Private host feeds must never fall back to the public feed.
+    // Otherwise every host could receive every active listing and the UI
+    // could incorrectly associate those rows with the signed-in host.
+    if (includeAll && !auth.ctx.isAdmin) {
+      return NextResponse.json({ error: 'Only an administrator can view all listings.' }, { status: 403 });
+    }
+    if (hostEmail && hostEmail !== auth.ctx.email && !auth.ctx.isAdmin) {
+      return NextResponse.json({ error: 'Forbidden: You can only view your own listings.' }, { status: 403 });
+    }
+
+    client = auth.ctx.client;
+    canViewPrivateProperties = auth.ctx.isAdmin || Boolean(hostEmail && hostEmail === auth.ctx.email);
   }
 
   if (!client) {
