@@ -106,9 +106,11 @@ function mapDbListingToModel(row: Record<string, unknown>): QaagaListing {
         .map((item, index) => ({
           url: typeof item.url === 'string' ? item.url : galleryBase[index] || image,
           title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : `Photo ${index + 1}`,
+          type: item.type === 'video' ? 'video' as const : 'image' as const,
+          source: item.source === 'youtube' ? 'youtube' as const : item.source === 'upload' ? 'upload' as const : undefined,
         }))
         .filter((item) => Boolean(item.url))
-        .slice(0, 10)
+        .slice(0, 13)
     : [];
 
   return {
