@@ -2144,7 +2144,7 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                               </span>
                             </div>
                             <p className="text-xs text-slate-600 mt-1">
-                              {item.area}, {item.city} · ${item.twoNightPriceUsd} / 2 nights
+                              {item.area}, {item.city} · ${item.priceDaily ?? item.twoNightPriceUsd / 2} / night
                             </p>
                             <p className="text-[11px] text-slate-500 mt-1 break-all">
                               Host: {item.hostName} · {item.hostEmail || 'No host email'}
@@ -2349,7 +2349,7 @@ const AdminPanelModalInner: React.FC<AdminPanelProps> = ({
                             {item.title}
                           </p>
                           <p className="text-[11px] text-slate-500">
-                            {item.area} · {item.category} · ${item.twoNightPriceUsd} / 2 nights
+                            {item.area} · {item.category} · ${item.priceDaily ?? item.twoNightPriceUsd / 2} / night
                           </p>
                         </div>
                       </div>
