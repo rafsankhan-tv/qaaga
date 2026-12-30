@@ -978,7 +978,7 @@ export const CollectionExplorerModal: React.FC<{
   sortBy: 'recommended' | 'price-asc' | 'price-desc' | 'rating';
   onToggleGuestFavorites: () => void;
   onChangeSort: (s: 'recommended' | 'price-asc' | 'price-desc' | 'rating') => void;
-  formatPrice: (twoNightUsd: number) => string;
+  formatPrice: (twoNightUsd: number, nightsOverride?: number) => string;
   onOpenListing: (item: QaagaListing) => void;
   onToggleWishlist: (e: React.MouseEvent, item: QaagaListing) => void;
   onClose: () => void;
@@ -1063,8 +1063,13 @@ export const CollectionExplorerModal: React.FC<{
               item={item}
               isSaved={wishlistIds.includes(item.id)}
               isUserToggled={Boolean(userToggledHearts[item.id])}
-              formattedPrice={formatPrice((item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2)}
-              activeNights={1}
+              formattedPrice={formatPrice(
+                item.category === 'stay'
+                  ? (item.oneNightPriceUsd ?? item.twoNightPriceUsd / 2) * 2
+                  : item.twoNightPriceUsd,
+                item.category === 'stay' ? 1 : 2
+              )}
+              activeNights={item.category === 'stay' ? 1 : activeNights}
               vividSavedState={true}
               onOpen={(selected) => {
                 onClose();
