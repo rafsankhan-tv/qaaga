@@ -825,9 +825,10 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     (twoNightUsd: number, nightsOverride?: number) => {
       const cfg = CURRENCY_CONFIG[currency];
       const nights = nightsOverride ?? activeNights;
-      const scaledUsd = Math.round((twoNightUsd / 2) * nights);
-      const converted = Math.round(scaledUsd * cfg.rate);
-      return `${cfg.symbol}${converted.toLocaleString('en-US')}`;
+      const scaledUsd = (twoNightUsd / 2) * nights;
+      const converted = scaledUsd * cfg.rate;
+      const maximumFractionDigits = currency === 'BDT' ? 0 : 2;
+      return `${cfg.symbol}${converted.toLocaleString('en-US', { maximumFractionDigits })}`;
     },
     [currency, activeNights]
   );
