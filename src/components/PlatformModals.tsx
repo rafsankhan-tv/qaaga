@@ -609,13 +609,18 @@ export const HostStudioModal: React.FC<{
                           <span className="text-[10px] text-slate-500 font-semibold">Photo {index + 1}</span>
                           {photo === item.url && <span className="text-[10px] text-[#C72B62] font-bold">Cover</span>}
                         </div>
-                        <input type="text" maxLength={60} value={item.title}
-                          onChange={(event) => {
+                        <input type="text" maxLength={60} defaultValue={item.title}
+                          onInput={(event) => {
+                            const nextTitle = event.currentTarget.value;
+                            setGalleryDetails((prev) => prev.map((entry, entryIndex) => entryIndex === index ? { ...entry, title: nextTitle } : entry));
+                          }}
+                          onBlur={(event) => {
                             const nextTitle = event.currentTarget.value;
                             setGalleryDetails((prev) => prev.map((entry, entryIndex) => entryIndex === index ? { ...entry, title: nextTitle } : entry));
                           }}
                           onPointerDown={(event) => event.stopPropagation()}
                           onClick={(event) => event.stopPropagation()}
+                          onKeyDown={(event) => event.stopPropagation()}
                           placeholder="Balcony, Washroom, Kitchen..." aria-label={`Photo ${index + 1} title`}
                           autoComplete="off"
                           className="relative z-10 pointer-events-auto select-text w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-[#C72B62]/20 focus:border-[#C72B62]" />
