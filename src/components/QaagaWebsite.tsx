@@ -1365,7 +1365,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     const ok = await sendMessageToDatabase(targetId, {
       sender,
       text,
-      time: 'Just now',
+      time: new Date().toISOString(),
       hostName: activeThread.hostName,
       hostEmail: activeThread.hostEmail,
       listingTitle: activeThread.listingTitle,
@@ -1382,14 +1382,18 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         thread.id === targetId
           ? {
               ...thread,
-              unread: sender === 'guest',
+              unread: false,
+              lastMessage: text,
+              updatedAt: new Date().toISOString(),
               messages: [
                 ...thread.messages,
                 {
                   id: `msg-${Date.now()}`,
                   sender,
+                  senderEmail: profile.email.toLowerCase(),
                   text,
-                  time: 'Just now',
+                  time: new Date().toISOString(),
+                  createdAt: new Date().toISOString(),
                 },
               ],
             }
