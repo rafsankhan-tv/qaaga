@@ -91,10 +91,14 @@ export async function POST(req: NextRequest) {
       if (!requestId || !Number.isFinite(amount) || amount < 0) return NextResponse.json({ error: 'Enter a valid offer amount.' }, { status: 400 });
       const { data: recipient } = await ctx.db.from('request_recipients').select('id').eq('request_id', requestId).ilike('provider_email', ctx.email).maybeSingle();
       if (!recipient) return NextResponse.json({ error: 'This request was not sent to your account.' }, { status: 403 });
-      const { data, error } = await ctx.db.from('request_offers').upsert({ request_id: requestId, provider_email: ctx.email, amount, currency: String(body.currency || 'BDT'), note, status: 'pending' }, { onConflict: 'request_id,provider_email' }).select().single();
+      const { data, error } = await ctx.db.from('request_offers').upsert({ request_id: requestId, provider_email: ctx.email, customer_email: (await ctx.db.from('customer_requests').select('customer_email').eq('id', requestId).single()).data?.customer_email, amount, currency: String(body.currency || 'BDT'), note, status: 'pending' }, { onConflict: 'request_id,provider_email' }).select().single();
       if (error) throw error;
       await ctx.db.from('request_recipients').update({ status: 'offered' }).eq('id', recipient.id);
+      const { data: parentRequest } = await ctx.db.from('customer_requests').select('customer_email,title').eq('id', requestId).single();
       await ctx.db.from('customer_requests').update({ status: 'offers_received', updated_at: new Date().toISOString() }).eq('id', requestId).eq('status', 'open');
+      if (parentRequest?.customer_email) {
+        await ctx.db.from('notifications').insert({ recipient_email: parentRequest.customer_email, title: 'New provider offer received', message: `${ctx.email} sent a price offer for “${parentRequest.title}”.`, type: 'request', link: '/requests' });
+      }
       return NextResponse.json({ offer: data });
     }
 
@@ -111,16 +115,24 @@ export async function POST(req: NextRequest) {
       title,
       location,
       details: body.details && typeof body.details === 'object' ? body.details : {},
+      provider_emails: recipients,
       budget_min: body.budgetMin === '' || body.budgetMin == null ? null : Number(body.budgetMin),
       budget_max: body.budgetMax === '' || body.budgetMax == null ? null : Number(body.budgetMax),
       currency: String(body.currency || 'BDT'),
     }).select().single();
     if (error) throw error;
-    const { error: recipientError } = await ctx.db.from('request_recipients').insert(recipients.map((provider_email: string) => ({ request_id: request.id, provider_email, status: 'sent' })));
+    const { error: recipientError } = await ctx.db.from('request_recipients').insert(recipients.map((provider_email: string) => ({ request_id: request.id, provider_email, customer_email: ctx.email, status: 'sent' })));
     if (recipientError) {
       await ctx.db.from('customer_requests').delete().eq('id', request.id).ilike('customer_email', ctx.email);
       throw recipientError;
     }
+    await ctx.db.from('notifications').insert(recipients.map((recipient_email: string) => ({
+      recipient_email,
+      title: 'New customer request',
+      message: `${request.customer_name || ctx.email} needs ${request.title} in ${request.location}.`,
+      type: 'request',
+      link: '/requests',
+    })));
     return NextResponse.json({ request, recipientCount: recipients.length }, { status: 201 });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Unable to send request.' }, { status: 500 });
