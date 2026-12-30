@@ -1648,6 +1648,15 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           setIsHostModalOpen(true);
           navigateTo('/host');
         }}
+        onOpenRequestModal={() => {
+          if (!profile.email) {
+            setIsAuthModalOpen(true);
+            navigateTo('/login');
+            return;
+          }
+          setIsRequestModalOpen(true);
+          navigateTo('/requests');
+        }}
         onOpenTrips={() => {
           setIsTripsOpen(true);
           navigateTo('/my-bookings');
