@@ -89,6 +89,10 @@ const HostStudioModal = dynamic(
   () => import('./PlatformModals').then((m) => m.HostStudioModal),
   { ssr: false }
 );
+const UniversalRequestModal = dynamic(
+  () => import('./UniversalRequestModal').then((m) => m.UniversalRequestModal),
+  { ssr: false }
+);
 const MessagesInboxModal = dynamic(
   () => import('./PlatformModals').then((m) => m.MessagesInboxModal),
   { ssr: false }
@@ -238,6 +242,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
   }, [branding]);
 
   const [isHostModalOpen, setIsHostModalOpen] = useState<boolean>(initialRoute === '/host');
+  const [isRequestModalOpen, setIsRequestModalOpen] = useState<boolean>(initialRoute === '/requests');
   const [isMessagesOpen, setIsMessagesOpen] = useState<boolean>(initialRoute === '/messages');
   const [isTripsOpen, setIsTripsOpen] = useState<boolean>(
     initialRoute === '/my-bookings' || Boolean(initialBookingId)
@@ -272,7 +277,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     navigateTo('/admin');
   }, [navigateTo]);
 
-  const hasBlockingModal = Boolean(selectedListing || isHostModalOpen || isMessagesOpen || isTripsOpen || isProfileOpen || isHelpOpen || isAdminOpen || isAuthModalOpen || explorerCollection);
+  const hasBlockingModal = Boolean(selectedListing || isHostModalOpen || isRequestModalOpen || isMessagesOpen || isTripsOpen || isProfileOpen || isHelpOpen || isAdminOpen || isAuthModalOpen || explorerCollection);
   useEffect(() => {
     if (!hasBlockingModal || typeof document === 'undefined') return;
     const previousBodyOverflow = document.body.style.overflow;
@@ -2470,13 +2475,18 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           </div>
         </button>
 
-        {/* 3. Center '+' Host a Listing */}
+        {/* 3. Center '+' Create a customer request */}
         <button
           type="button"
-          aria-label="Host a listing"
+          aria-label="Create a customer request"
           onClick={() => {
-            setIsHostModalOpen(true);
-            navigateTo('/host');
+            if (!profile.email) {
+              setIsAuthModalOpen(true);
+              navigateTo('/login');
+              return;
+            }
+            setIsRequestModalOpen(true);
+            navigateTo('/requests');
           }}
           className="flex items-center justify-center min-w-[44px] min-h-[44px] cursor-pointer active:scale-95 transition-transform"
         >
@@ -2612,6 +2622,16 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
             navigateTo('/my-bookings');
           }}
           onAddReview={handleAddReview}
+        />
+      )}
+
+      {isRequestModalOpen && (
+        <UniversalRequestModal
+          profile={profile}
+          onClose={() => {
+            setIsRequestModalOpen(false);
+            navigateTo('/');
+          }}
         />
       )}
 
