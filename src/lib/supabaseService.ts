@@ -400,8 +400,8 @@ export async function getReviewsFromDatabase(
 
     try {
       const res = await fetch(`/api/reviews?listingId=${encodeURIComponent(listingId)}`);
-      if (!res.ok) return [];
       const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload?.error || `Unable to load your properties (HTTP ${res.status}).`);
       return Array.isArray(payload.reviews) ? (payload.reviews as ListingReview[]) : [];
     } catch {
       return [];
