@@ -12,8 +12,22 @@ export const dynamic = 'force-dynamic';
 function mapListingRow(row: Record<string, unknown>) {
   const image = typeof row.image === 'string' && row.image ? row.image : '/assets/kl-ui/kl-1.jpg';
   const rawGallery = Array.isArray(row.gallery)
-    ? row.gallery.filter((x): x is string => typeof x === 'string' && x.length > 0)
+    ? row.gallery.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 10)
     : [];
+  const galleryBase = rawGallery.length > 0 ? rawGallery : [image];
+  const rawGalleryDetails = Array.isArray(row.gallery_details)
+    ? row.gallery_details
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+        .map((item, index) => ({
+          url: typeof item.url === 'string' && item.url ? item.url : galleryBase[index] || image,
+          title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : `Photo ${index + 1}`,
+        }))
+        .filter((item) => Boolean(item.url))
+        .slice(0, 10)
+    : [];
+  const galleryDetails = rawGalleryDetails.length > 0
+    ? rawGalleryDetails
+    : galleryBase.map((url, index) => ({ url, title: index === 0 ? 'Cover Photo' : `Photo ${index + 1}` }));
   const priceDaily =
     Number(row.price_daily) ||
     Math.max(1, Math.round((Number(row.two_night_price_usd) || 120) / 2));
@@ -36,7 +50,8 @@ function mapListingRow(row: Record<string, unknown>) {
     reviewsCount: Number(row.reviews_count) || 0,
     guestFavorite: Boolean(row.guest_favorite ?? row.is_featured),
     image,
-    gallery: rawGallery.length > 0 ? rawGallery : [image],
+    gallery: galleryBase,
+    galleryDetails,
     maxGuests: Number(row.max_guests) || 2,
     bedrooms: String(row.bedrooms || '1 bedroom'),
     bathrooms: Number(row.bathrooms) || 1,
@@ -231,6 +246,9 @@ export async function POST(req: NextRequest) {
       status: auth.ctx.isAdmin ? listing.status || 'active' : 'pending_approval',
       image: listing.image,
       gallery: listing.gallery.length > 0 ? listing.gallery : [listing.image],
+      gallery_details: listing.galleryDetails.length > 0
+        ? listing.galleryDetails
+        : (listing.gallery.length > 0 ? listing.gallery : [listing.image]).slice(0, 10).map((url, index) => ({ url, title: index === 0 ? 'Cover Photo' : `Photo ${index + 1}` })),
       amenities: listing.amenities,
       facilities: listing.facilities || {
         wifi: true,
@@ -357,6 +375,7 @@ export async function PATCH(req: NextRequest) {
     if (updates.beds !== undefined) patchPayload.beds = updates.beds;
     if (updates.image !== undefined) patchPayload.image = updates.image;
     if (updates.gallery !== undefined) patchPayload.gallery = updates.gallery;
+    if (updates.galleryDetails !== undefined) patchPayload.gallery_details = updates.galleryDetails;
     if (updates.amenities !== undefined) patchPayload.amenities = updates.amenities;
     if (updates.facilities !== undefined) patchPayload.facilities = updates.facilities;
     if (updates.guestFavorite !== undefined && auth.ctx.isAdmin) {
