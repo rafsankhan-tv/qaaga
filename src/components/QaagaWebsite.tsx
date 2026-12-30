@@ -55,6 +55,7 @@ import {
   fetchListingsWithStatus,
   fetchThreadsWithStatus,
   getPropertiesByHost,
+  markThreadReadInDatabase,
   getReviewsFromDatabase,
   getUserProfileFromDatabase,
   insertBookingToDatabase,
@@ -599,7 +600,9 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         hostName: String(row.host_name || 'Host'),
         listingTitle: String(row.listing_title || 'Listing'),
         listingImage: String(row.listing_image || '/assets/kl-ui/kl-1.jpg'),
-        unread: Boolean(row.unread),
+        unread: hostEmail === currentEmail ? Boolean(row.host_unread ?? row.unread) : Boolean(row.guest_unread),
+        lastMessage: String(row.last_message || ''),
+        updatedAt: typeof row.updated_at === 'string' ? row.updated_at : undefined,
         messages: [],
       };
       setThreads((prev) => {
@@ -631,8 +634,10 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
                       {
                         id: String(row.id),
                         sender: row.sender === 'host' || row.sender === 'admin' ? row.sender : 'guest',
+                        senderEmail: String(row.sender_email || ''),
                         text: String(row.text || ''),
-                        time: String(row.time || ''),
+                        time: typeof row.created_at === 'string' ? row.created_at : String(row.time || ''),
+                        createdAt: typeof row.created_at === 'string' ? row.created_at : undefined,
                       },
                     ],
               }
@@ -1181,7 +1186,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
             id: `notif-${Date.now()}`,
             title: `Added to Wishlist · ${item.title}`,
             body: `Saved ${item.subType} in ${item.area} to your favorites wishlist.`,
-            time: 'Just now',
+            time: new Date().toISOString(),
             unread: true,
             actionType: 'wishlist',
           },
@@ -1335,23 +1340,23 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
     }
   };
 
-  const handleSendMessage = async (text: string) => {
+  const handleSendMessage = async (text: string): Promise<boolean> => {
     if (!profile.email) {
       showToast({ message: 'Please sign in to send messages.' });
       setIsAuthModalOpen(true);
       navigateTo('/login');
-      return;
+      return false;
     }
 
     const targetId = activeThreadId || threads[0]?.id;
     if (!targetId) {
       showToast({ message: 'Open a host conversation before sending a message.' });
-      return;
+      return false;
     }
     const activeThread = threads.find((thread) => thread.id === targetId);
     if (!activeThread) {
       showToast({ message: 'Conversation not found. Open the listing and try again.' });
-      return;
+      return false;
     }
 
     const sender = activeThread.hostEmail?.toLowerCase() === profile.email.toLowerCase()
@@ -1369,7 +1374,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
 
     if (!ok) {
       showToast({ message: 'Message could not be sent. Please check your connection and try again.' });
-      return;
+      return false;
     }
 
     setThreads((prev) =>
@@ -1391,6 +1396,7 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
           : thread
       )
     );
+    return true;
   };
 
   const handleCreateHostProfileFromModal = async (
@@ -2625,11 +2631,14 @@ export const QaagaWebsite: React.FC<QaagaWebsiteProps> = ({
         <MessagesInboxModal
           threads={threads}
           activeThreadId={activeThreadId}
-          onSelectThread={(id) => {
+          currentUserEmail={profile.email}
+          onSelectThread={async (id) => {
             setActiveThreadId(id);
             setThreads((prev) =>
               prev.map((t) => (t.id === id ? { ...t, unread: false } : t))
             );
+            const ok = await markThreadReadInDatabase(id);
+            if (!ok) showToast({ message: 'Unable to update message read status. Please retry.' });
           }}
           onSendMessage={handleSendMessage}
           onClose={() => {
