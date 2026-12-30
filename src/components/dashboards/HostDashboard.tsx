@@ -460,6 +460,16 @@ export default function HostDashboard({
   // Save / Publish Property
   const handleSaveProperty = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Read photo titles directly from the form at submit time. The fields stay
+    // uncontrolled while typing so every keystroke does not rerender the full modal.
+    const form = e.currentTarget as HTMLFormElement;
+    const photoTitleInputs = Array.from(
+      form.querySelectorAll<HTMLInputElement>('[data-photo-title]')
+    );
+    const submittedGalleryDetails = galleryDetails.map((photo, index) => ({
+      ...photo,
+      title: photoTitleInputs[index]?.value ?? photo.title,
+    }));
     if (!title.trim() || !hostProfile.email) return;
     setModalError(null);
     setActionError(null);
@@ -506,7 +516,7 @@ export default function HostDashboard({
       guestFavorite: true,
       image: mainPhoto,
       gallery: gallery.slice(0, 10),
-      galleryDetails: galleryDetails.slice(0, 10),
+      galleryDetails: submittedGalleryDetails.slice(0, 10),
       maxGuests,
       bedrooms,
       hostName: hostProfile.fullName,
@@ -1590,22 +1600,16 @@ export default function HostDashboard({
                         <input
                           type="text"
                           maxLength={60}
+                          data-photo-title="true"
                           defaultValue={photo.title}
-                          onInput={(event) => {
-                            const nextTitle = event.currentTarget.value;
-                            setGalleryDetails((prev) => prev.map((item, itemIndex) => itemIndex === index ? { ...item, title: nextTitle } : item));
-                          }}
                           onBlur={(event) => {
                             const nextTitle = event.currentTarget.value;
                             setGalleryDetails((prev) => prev.map((item, itemIndex) => itemIndex === index ? { ...item, title: nextTitle } : item));
                           }}
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={(event) => event.stopPropagation()}
-                          onKeyDown={(event) => event.stopPropagation()}
                           placeholder="Balcony, Washroom, Kitchen..."
                           aria-label={`Photo ${index + 1} title`}
                           autoComplete="off"
-                          className="relative z-10 pointer-events-auto select-text w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-[#C72B62]/20 focus:border-[#C72B62]"
+                          className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-[#C72B62]/20 focus:border-[#C72B62]"
                         />
                         <div className="flex items-center gap-3">
                           {mainPhoto !== photo.url && (
