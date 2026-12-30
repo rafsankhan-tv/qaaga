@@ -1580,7 +1580,7 @@ export default function HostDashboard({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {galleryDetails.map((photo, index) => (
-                    <div key={photo.url} className="flex gap-3 p-2.5 rounded-xl border border-slate-200 bg-white">
+                    <div key={`${photo.url}-${index}`} className="flex gap-3 p-2.5 rounded-xl border border-slate-200 bg-white">
                       <img src={photo.url} alt={photo.title} className="w-24 h-20 rounded-lg object-cover shrink-0" />
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
@@ -1591,10 +1591,16 @@ export default function HostDashboard({
                           type="text"
                           maxLength={60}
                           value={photo.title}
-                          onChange={(event) => setGalleryDetails((prev) => prev.map((item) => item.url === photo.url ? { ...item, title: event.target.value } : item))}
+                          onChange={(event) => {
+                            const nextTitle = event.currentTarget.value;
+                            setGalleryDetails((prev) => prev.map((item, itemIndex) => itemIndex === index ? { ...item, title: nextTitle } : item));
+                          }}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => event.stopPropagation()}
                           placeholder="Balcony, Washroom, Kitchen..."
                           aria-label={`Photo ${index + 1} title`}
-                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[#C72B62]"
+                          autoComplete="off"
+                          className="relative z-10 pointer-events-auto select-text w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-[#C72B62]/20 focus:border-[#C72B62]"
                         />
                         <div className="flex items-center gap-3">
                           {mainPhoto !== photo.url && (
