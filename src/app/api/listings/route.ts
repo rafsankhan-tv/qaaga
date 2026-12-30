@@ -21,9 +21,11 @@ function mapListingRow(row: Record<string, unknown>) {
         .map((item, index) => ({
           url: typeof item.url === 'string' && item.url ? item.url : galleryBase[index] || image,
           title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : `Photo ${index + 1}`,
+          type: item.type === 'video' ? 'video' as const : 'image' as const,
+          source: item.source === 'youtube' ? 'youtube' as const : item.source === 'upload' ? 'upload' as const : undefined,
         }))
         .filter((item) => Boolean(item.url))
-        .slice(0, 10)
+        .slice(0, 13)
     : [];
   const galleryDetails = rawGalleryDetails.length > 0
     ? rawGalleryDetails
@@ -257,8 +259,8 @@ export async function POST(req: NextRequest) {
       image: listing.image,
       gallery: listing.gallery.length > 0 ? listing.gallery : [listing.image],
       gallery_details: listing.galleryDetails.length > 0
-        ? listing.galleryDetails
-        : (listing.gallery.length > 0 ? listing.gallery : [listing.image]).slice(0, 10).map((url, index) => ({ url, title: index === 0 ? 'Cover Photo' : `Photo ${index + 1}` })),
+        ? listing.galleryDetails.slice(0, 13)
+        : (listing.gallery.length > 0 ? listing.gallery : [listing.image]).slice(0, 10).map((url, index) => ({ url, title: index === 0 ? 'Cover Photo' : `Photo ${index + 1}`, type: 'image' })),
       amenities: listing.amenities,
       facilities: listing.facilities || {
         wifi: true,
